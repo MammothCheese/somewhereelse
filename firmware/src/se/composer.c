@@ -10,6 +10,7 @@
 #define CM_MAXBAR 112u
 static ev_t cm_ev[CM_MAXEV] ENG_POOL;
 static uint32_t cm_nev;
+static uint32_t cm_cap = CM_MAXEV;              /* (how far a song may fill cm_ev: FOUR TRACK keeps its tape at the end) */
 static bar_t cm_bars[CM_MAXBAR];
 static uint32_t cm_nbar;
 static song_def_t cm_song;
@@ -29,6 +30,14 @@ typedef struct { int8_t off, q, bs; } ch_t;   /* bs: the bass note's offset + 1 
 /* The mood: 0 the stations as they've been; 1 bittersweet - major sevenths, suspended chords, descending basslines,
  * melodies left unresolved at the ends of phrases (and, in the engine, slightly imperfect tuning) */
 static uint32_t cm_mood;
+#ifndef OBS_LEAD
+#define OBS_LEAD "soft_lead"                    /* OBSERVATORY's lead (a plain held tone: was the glass, too like PARALLAX's vibes), its level */
+#define OBS_LV 69
+#endif
+#ifndef PAR_LEAD
+#define PAR_LEAD "vibes"                        /* PARALLAX's lead, and its level */
+#define PAR_LV 120
+#endif
 static const char *cm_lead_try;                 /* (the bench: another instrument on the lead, to compare) */
 
 static uint32_t q_len(uint32_t q) { uint32_t n = 0; while (n < 7u && CM_Q[q][n] >= 0) n++; return n; }
@@ -92,7 +101,7 @@ static uint32_t cm_voice(uint32_t key, ch_t ch, const int32_t *prev, uint32_t np
 /* ----------------------------------------------------------------------------------------- output */
 static void cm_put(uint32_t t, uint32_t type, uint32_t trk, uint32_t a, uint32_t b)
 {
-    if (cm_nev >= CM_MAXEV) return;
+    if (cm_nev >= cm_cap) return;
     cm_ev[cm_nev].tick = t; cm_ev[cm_nev].type = (uint8_t)type; cm_ev[cm_nev].trk = (uint8_t)trk;
     cm_ev[cm_nev].a = (uint8_t)a; cm_ev[cm_nev].b = (uint8_t)b;
     cm_nev++;
@@ -107,7 +116,7 @@ static void cm_note(uint32_t trk, int32_t t0, int32_t dur, int32_t p, int32_t ve
     if (vel < 1) vel = 1;
     if (vel > 127) vel = 127;
     if (p < 0 || p > 127) return;
-    if (cm_nev + 2u > CM_MAXEV) return;         /* (full: a note whole or not at all, never one left hanging) */
+    if (cm_nev + 2u > cm_cap) return;           /* (full: a note whole or not at all, never one left hanging) */
     t1 = t0 + dur - 1;
     if (t1 < t0 + 1) t1 = t0 + 1;
     cm_put((uint32_t)t0, 0, trk, (uint32_t)p, (uint32_t)vel);
@@ -370,7 +379,7 @@ static const station_t STATIONS[17] = {
         {"cold_lead", 88, 58, 70, 40, 50, 0, 0}, {"square_lead", 44, 84, 50, 0, 60, 0, 0}}, 3, 62, 82, PL_FREQ, 6},
     /* OBSERVATORY (Berlin school), 112 BPM: interlocking sequencers, a pulsing bass, cosmic strings, long melodies over slow harmony */
     {"berlin", 3225600u, 23625u, 5, {{"arp_pluck", 62, 40, 60, 0, 90, 0, 0}, {"marimba", 56, 92, 70, 0, 80, 0, 0}, {"saw_bass", 84, 64, 10, 0, 20, 0, 0},
-        {"string_pad", 60, 64, 120, 80, 0, 0, 0}, {"glass", 112, 62, 80, 20, 60, 0, 0}}, 4, 62, 86, PL_OBS, 6},   /* (the lead up front) */
+        {"string_pad", 60, 64, 120, 80, 0, 0, 0}, {OBS_LEAD, OBS_LV, 62, 80, 20, 60, 0, 0}}, 4, 62, 86, PL_OBS, 6},   /* (the lead up front) */
     /* (candidate) DUB, 75 BPM: the one drop, a deep bass, the organ's bubble, a guitar chop into the echo, a melodica */
     {"dub", 4816896u, 35280u, 5, {{"dubkit", 100, 64, 40, 0, 20, 3, 6}, {"dub_bass", 108, 64, 0, 0, 0, 0, 0},
         {"skank_organ", 66, 44, 50, 0, 20, 0, 0}, {"clean_gtr", 70, 86, 60, 0, 90, 0, 0}, {"melodica", 88, 60, 70, 0, 70, 0, 0}}, 4, 62, 81, PL_DUB, 5},
@@ -379,7 +388,7 @@ static const station_t STATIONS[17] = {
         {"saw_pad", 60, 64, 80, 60, 0, 0, 0}, {"clean_gtr", 72, 40, 40, 30, 30, 0, 0}, {"cold_lead", 90, 70, 70, 30, 60, 0, 0}}, 4, 64, 84, PL_MOTO, 7},
     /* (candidate) MINIMALISM, 120 BPM, no drums: two marimbas on one figure, the second slipping a step at a time; organ, low piano, vibes */
     {"minimal", 3010560u, 22050u, 5, {{"marimba", 124, 34, 70, 0, 0, 0, 0}, {"marimba", 120, 94, 70, 0, 0, 0, 0},
-        {"soft_organ", 66, 64, 90, 40, 0, 0, 0}, {"piano", 110, 64, 60, 0, 0, 0, 0}, {"vibes", 120, 64, 90, 0, 30, 0, 0}}, 4, 67, 88, PL_MINI, 5},
+        {"soft_organ", 66, 64, 90, 40, 0, 0, 0}, {"piano", 110, 64, 60, 0, 0, 0, 0}, {PAR_LEAD, PAR_LV, 64, 90, 0, 30, 0, 0}}, 4, 67, 88, PL_MINI, 5},
     /* (candidate) DESERT BLUES, 100 BPM: a drone guitar riff, a second guitar answering it, one-note bass, a hand drum, claps */
     {"desert", 3612672u, 26460u, 5, {{"roomkit", 84, 64, 40, 0, 0, 4, 8}, {"pick_bass", 96, 64, 0, 0, 0, 0, 0},
         {"desert_gtr", 84, 38, 50, 0, 40, 3, 8}, {"skin", 90, 84, 40, 0, 0, 4, 10}, {"desert_gtr", 92, 80, 70, 0, 60, 0, 0}}, 4, 64, 84, PL_DES, 6},

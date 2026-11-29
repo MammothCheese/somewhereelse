@@ -39,12 +39,8 @@ jobs:
           done
           test -d ~/fw-AC79_AIoT_SDK
 
-      - name: Build (the SMK-37 first, the FM-1 last, as the tests expect)
-        run: |
-          BOARD=smk37 sh build.sh
-          BOARD=smk37 MODEL=elite sh build.sh
-          BOARD=smk37 MODEL=mke sh build.sh
-          sh build.sh
+      - name: Build (the FM-1)
+        run: sh build.sh
 
       - name: Host tests
         run: sh tests/run_tests.sh
@@ -53,9 +49,6 @@ jobs:
         if: github.ref_type == 'tag'
         run: |
           V="${GITHUB_REF_NAME#v}"
-          BOARD=smk37 sh build.sh --release "$V"
-          BOARD=smk37 MODEL=elite sh build.sh --release "$V"
-          BOARD=smk37 MODEL=mke sh build.sh --release "$V"
           sh build.sh --release "$V"
           ls -l build/somewhere-"$V"*.fwsc
           (cd build && sha256sum somewhere-"$V"*.fwsc > SHA256SUMS)
@@ -72,7 +65,7 @@ jobs:
         with:
           subject-path: build/somewhere-[0-9]*.fwsc
 
-      # (the release builds only, not the dev ones: somewhere-smk37.fwsc – no comment inside the block below: it would be part of the pattern)
+      # (the release build only, not the dev one - no comment inside the block below: it would be part of the pattern)
       - name: Release (tags only)
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2

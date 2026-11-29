@@ -42,6 +42,7 @@ extern volatile int32_t eng_mute_trk;           /* the song's notes on this trac
 extern volatile uint32_t eng_tick;              /* where the song is, in ticks (480 a beat) */
 extern volatile int32_t eng_rate, eng_pitch, eng_filter, eng_rev, eng_dly, eng_cho, eng_rev_floor, eng_drive;
 extern volatile uint32_t eng_trk_off;
+extern volatile int32_t eng_wow;
 extern volatile int32_t eng_seek_tick;
 extern volatile int32_t eng_loop;
 extern volatile int32_t eng_keys_trk;      /* the player's keys' track: never stolen for the song's notes */          /* the song goes round (the mixtape) */

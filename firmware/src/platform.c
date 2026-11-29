@@ -378,14 +378,19 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) 
             o[i] = 0;
         UAC_ONLY(uac_render_start());
         app_audio(o, HALF_FRAMES);
-        for (i = 0; i < HALF_WORDS; i++) {
-            int32_t v = (o[i] * master_q12) >> 12;
-            o[i] = v > 32767 ? 32767 : v < -32767 ? -32767 : v;
+        for (i = 0; i < HALF_WORDS; i++) {      /* MASTER, straight into the codec's 24 bits (Q15 x Q12 >> 5): turned down, the
+                                                 * sound keeps every bit it had (scaled at 16 bits, it lost one per halving) */
+            int32_t v = (o[i] * master_q12) >> 5;
+            uint32_t m = v < 0 ? (uint32_t)-v : (uint32_t)v;   /* (clamped by size: -(32767 << 7) would be a constant in the chip's */
+            if (m > (32767u << 7)) m = 32767u << 7;              /* ROM window, 0xFFC00080, which the build refuses) */
+            o[i] = v < 0 ? -(int32_t)m : (int32_t)m;
         }
-        for (b = 0; b < HALF_FRAMES; b += 32u)
-            UAC_ONLY(uac_tap(o + 2u * b, 32u));   /* the computer records what the speaker plays */
-        for (i = 0; i < HALF_WORDS; i++)
-            o[i] <<= 7;
+        for (b = 0; b < HALF_FRAMES; b += 32u) { /* the computer records what the speaker plays (at 16 bits, as it takes it) */
+            int32_t q15[64];
+            for (i = 0; i < 64u; i++) q15[i] = o[2u * b + i] >> 7;
+            UAC_ONLY(uac_tap(q15, 32u));
+            (void)q15;
+        }
         fm1_audio_ack_half();
     }
     in_audio = 0;

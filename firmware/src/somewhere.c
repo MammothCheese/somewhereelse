@@ -65,10 +65,22 @@ static void app_idle(void) {}
 static volatile uint8_t au_mute = 1;            /* set while the main loop restarts the engine */
 static volatile uint32_t au_calls, au_done, au_last_us, au_peak_us;
 static volatile int32_t au_gain = 256;          /* the radio's level (lower while you are out of the car) */
+static uint32_t tape_on, tape_drive;            /* FOUR TRACK up (fourtrack.c); its tape out on the road */
+static uint32_t tp_mute_mask(void);
+static void tp_btn_leds(void);
+static void tp_dash(int32_t oy);
+static volatile int32_t au_lvl = 256;           /* the piece's own level, so the stations sound equally loud (CM_LVL) */
+static inline int32_t au_knee(int32_t v)         /* a soft ceiling: above 24576 a quarter as steep (a raised station's peaks) */
+{
+    if (v > 24576) return 24576 + ((v - 24576) >> 2);
+    if (v < -24576) return -24576 - ((-24576 - v) >> 2);
+    return v;
+}
 static volatile int32_t ring_vol;               /* the roadside telephone, 0..256 (0 = silent) */
 static uint32_t ring_t, ring_p1, ring_p2, ring_p3;
 static int16_t au_buf[2u * 256u];
-static int32_t au_up_l, au_up_r;                /* the engine's last sample (the doubling eases from it) */
+static int16_t au_hist[2][8];                   /* the engine's last eight samples, each side (the doubling's filter) */
+static uint32_t au_hp;
 static void amb_render(int32_t *out, uint32_t n);   /* (the scene's room tone: below) */
 
 static void app_audio(int32_t *out, uint32_t n)
@@ -80,15 +92,25 @@ static void app_audio(int32_t *out, uint32_t n)
     au_calls++;
     if (n > 256u) n = 256u;
     if (!au_mute) {
-        int32_t g = au_gain;
-        uint32_t m = (n + 1u) / 2u;             /* the engine works at half the rate: each sample doubled, the first of the pair
-                                                 * halfway from the one before (a gentle low-pass, no harsh steps) */
+        int32_t g = au_gain * au_lvl >> 8;
+        uint32_t m = (n + 1u) / 2u;             /* the engine works at half the rate: each sample kept, and one made between each pair
+                                                 * by a half-band filter (eight around it: flat to ~8 kHz, the mirror images above 11 kHz
+                                                 * 45 dB down at 17 kHz - was the halfway point, -3 dB at 8 kHz, images -18 dB). Three
+                                                 * engine samples late (136 us). */
+        static const int32_t HB[4] = {19565, -3854, 717, -44};
         if (!eng_render(au_buf, m)) au_done = 1;
         for (i = 0; i < m; i++) {
-            int32_t l = au_buf[2u * i], r = au_buf[2u * i + 1u];
-            out[4u * i] += ((au_up_l + l) >> 1) * g >> 8; out[4u * i + 1u] += ((au_up_r + r) >> 1) * g >> 8;
-            if (2u * i + 1u < n) { out[4u * i + 2u] += l * g >> 8; out[4u * i + 3u] += r * g >> 8; }
-            au_up_l = l; au_up_r = r;
+            uint32_t c, p = au_hp = (au_hp + 1u) & 7u;   /* p: the newest; between p-4 and p-3 the one made, then p-3 kept */
+            int32_t v[2], mid[2];
+            au_hist[0][p] = au_buf[2u * i]; au_hist[1][p] = au_buf[2u * i + 1u];
+            for (c = 0; c < 2u; c++) {
+                const int16_t *h = au_hist[c];
+                mid[c] = (HB[0] * (h[(p + 4u) & 7u] + h[(p + 5u) & 7u]) + HB[1] * (h[(p + 3u) & 7u] + h[(p + 6u) & 7u])
+                        + HB[2] * (h[(p + 2u) & 7u] + h[(p + 7u) & 7u]) + HB[3] * (h[(p + 1u) & 7u] + h[p])) >> 15;
+                v[c] = h[(p + 5u) & 7u];
+            }
+            out[4u * i] += au_knee(mid[0] * g >> 8); out[4u * i + 1u] += au_knee(mid[1] * g >> 8);
+            if (2u * i + 1u < n) { out[4u * i + 2u] += au_knee(v[0] * g >> 8); out[4u * i + 3u] += au_knee(v[1] * g >> 8); }
         }
     }
     if (ring_vol) {                             /* a bell: two partials struck 20 times a second, 2 s on, 4 s off */
@@ -1450,7 +1472,7 @@ static void tl_push(const char *s, uint32_t n, uint32_t col, uint32_t num, uint3
 static uint32_t wrap_count(const char *s, int32_t maxw, int emit, uint32_t col, uint32_t num, uint32_t *rows)
 {
     uint32_t lines = 0, first = 1;
-    tfont = col == 0u && !num ? &FONT_N : &FONT_T;   /* narration in the serif; names, dialogue, choices in the sans */
+    tfont = &FONT_N;                            /* the story all in the serif: narration, names, dialogue and the choices */
     while (*s) {
         uint32_t n = 0, cut = 0;
         while (s[n] && tw_n(s, n + 1u) <= maxw) { n++; if (s[n] == ' ' || !s[n]) cut = n; }
@@ -1638,12 +1660,12 @@ static char hud_line[64], hud_shown[64], hud_left[24];
 static uint16_t hud_ink = RGB(250, 238, 210);    /* the top line's colour (on the title: dark red, to read on its pale sky) */
 #define HUD_TITLE_Y0 200u                       /* the title's menu: in the strip at the foot, on the left */
 static uint32_t hud_foot;                       /* (the title: the menu goes at the foot) */
-static const char *hud_opt[4];
+static const char *hud_opt[5];
 static uint32_t hud_nopt, hud_sel;
 static void hud_draw(int32_t x_off)
 {
     if (hud_foot) {                             /* the title's menu: the one chosen lit, a cream box, the sea's colour in it */
-        int32_t w[3], tot = 0, gap, x = 10, i;
+        int32_t w[5], tot = 0, gap, x = 10, i;
         for (i = 0; i < (int32_t)hud_nopt; i++) { w[i] = (int32_t)text_w(&FONT_S, hud_opt[i]); tot += w[i]; }
         gap = hud_nopt > 1u ? (226 - 10 - tot) / (int32_t)(hud_nopt - 1u) : 0;
         if (gap > 22) gap = 22;
@@ -1761,8 +1783,9 @@ static void pop_draw(uint32_t y0, int32_t x0)   /* the pop-up's panel, into this
         cv_text(px + 116 + ox, py + fy + oy, &FONT_S, "NO MORE TIPS", RGB(150, 140, 136));
     } else {
         uint32_t k;
-        static const char *const OPT3[3] = {"KEEP DRIVING", "KEEPSAKES", "MAIN MENU"}, *const OPT2[2] = {"KEEP DRIVING", "MAIN MENU"};
-        const char *const *OPT = menu_n == 3u ? OPT3 : OPT2;
+        static const char *const OPT3[3] = {"KEEP DRIVING", "KEEPSAKES", "MAIN MENU"}, *const OPT2[2] = {"KEEP DRIVING", "MAIN MENU"},
+                          *const OPTT[3] = {"KEEP DRIVING", "FOUR TRACK", "MAIN MENU"};
+        const char *const *OPT = menu_n == 3u ? (tape_drive ? OPTT : OPT3) : OPT2;
         cv_text(px + 10 + ox, py + 8 + oy, &FONT_S, "MENU", RGB(238, 228, 210));
         for (k = 0; k < menu_n; k++) {
             uint16_t c = k == pop_sel ? RGB(250, 214, 150) : RGB(150, 140, 136);
@@ -1880,12 +1903,14 @@ static struct { uint32_t t; uint8_t n; } lp_off[16];
 
 static void apply_mutes(void)
 {
-    uint32_t t, off = 0, m = mix_off | (lp_st >= LP_REC ? 1u << PT_LEAD : 0u), want = gmode == G_DRIVE ? mix_off : 0x100u;
-    if (gmode == G_DRIVE && cur_def)
+    uint32_t t, off = 0, m = mix_off | (lp_st >= LP_REC ? 1u << PT_LEAD : 0u), want = gmode == G_DRIVE || tape_on ? mix_off : 0x100u;
+    if (tape_on || tape_drive) off = tp_mute_mask();   /* (the tape: four tracks) */
+    else if (gmode == G_DRIVE && cur_def)
         for (t = 0; t < cur_def->ntr; t++) { uint32_t r = t < 6u ? CM_ROLE[cur_st % NCM][t] : 9u; if (r < 5u && ((m >> r) & 1u)) off |= 1u << t; }
     eng_trk_off = off;
+    if (tape_on || tape_drive) { tp_btn_leds(); mix_led = 0xFFFFu; return; }   /* (the tape's own buttons) */
     if (mix_led != want) {                      /* the buttons' LEDs: lit = playing */
-        for (t = 0; t < 5u; t++) fm1_led_key(MIX_BTN[t], gmode == G_DRIVE && !((mix_off >> t) & 1u));
+        for (t = 0; t < 5u; t++) fm1_led_key(MIX_BTN[t], (gmode == G_DRIVE || tape_on) && !((mix_off >> t) & 1u) && !(tape_on && t == PT_RHYTHM));
         fm1_led_key(BTN_FX, gmode == G_DRIVE && ((mix_off >> PT_LEAD) & 1u));   /* (FX lit: the lead is yours) */
         mix_led = want;
     }
@@ -2000,9 +2025,13 @@ static void lp_poll(void)                       /* the looper: four bars recorde
     }
     if (lp_j >= lp_frag.n && t >= lp_cyc + 4u * BAR) { lp_cyc += 4u * BAR; lp_j = 0; }
 }
+/* each piece's level, so the stations sound about as loud as each other: measured over 32 s of each (tools/station_levels.py),
+ * on the full range, what a small speaker plays (above 300 Hz) and the upper mids (above 1 kHz), averaged; 256 = as made */
+static const uint16_t CM_LVL[NCM] = {169, 307, 425, 256, 137, 256, 256, 253, 357, 318, 256, 256, 378, 256, 256, 340, 256};
 static void play_song_after(uint32_t st)
 {
     cur_st = st;
+    au_lvl = CM_LVL[st % NCM];
     eng_keys_trk = keys_trk();
     sg.oct = fdiv((cur_meta->lo + cur_meta->hi) / 2 - 66 + 6, 12);
     apply_mutes();
@@ -2081,6 +2110,8 @@ static void dash_live(uint32_t y0)              /* the dashboard's displays, int
                 cv_rect(x < c ? x : c, 197 + oy, x < c ? c - x : x - c + 1, 5, C_VFD);
             } else cv_rect(112, 197 + oy, (int32_t)vfd_val * 90 / 100 + 1, 5, C_VFD);
         }
+    } else if (tape_drive) {
+        tp_dash(oy);
     } else {
         cv_text(111, 178 + oy, &FONT_S, ST_NAME[station], C_VFD);
         seven(160, 195 + oy, 9, ST_FREQ[station], C_VFD);
@@ -2090,7 +2121,7 @@ static void dash_live(uint32_t y0)              /* the dashboard's displays, int
     {   /* the presets: a button per station (drawn over the cab's five), the one playing lit */
         int32_t q;
         cv_rect(108, 207 + oy, 100, 7, CAB_PAL[6]);
-        for (q = 0; q < (int32_t)NSTATIONS; q++) if ((st_mask >> q) & 1u) cv_rect(109 + q * 10, 208 + oy, 8, 5, q == (int32_t)station ? C_VFD : CAB_PAL[8]);   /* (ten across the display) */
+        if (!tape_drive) for (q = 0; q < (int32_t)NSTATIONS; q++) if ((st_mask >> q) & 1u) cv_rect(109 + q * 10, 208 + oy, 8, 5, q == (int32_t)station ? C_VFD : CAB_PAL[8]);   /* (ten across the display) */
     }
     if (opt_chord && cur_meta) {                 /* the chord, by the radio's display (EDIT: CHORD) */
         char cn[12];
@@ -2154,10 +2185,10 @@ static void sub_text(uint32_t y0, int32_t x0)   /* subtitles: a band across the 
             y += 12;
         } else if (t->num) {                    /* a choice */
             uint32_t sel = t->num - 1u == ch_sel;
-            tfont = mixfont = &FONT_T; w = tw_n(t->s, t->n);
+            tfont = mixfont = &FONT_N; w = tw_n(t->s, t->n);
             if (t->first && sel) cv_text_mix((240 - w) / 2 - 12 + ox, y + oy, ">", 1, C_PICK);
             cv_text_mix((240 - w) / 2 + ox, y + oy, t->s, t->n, sel ? C_PICK : RGB(176, 170, 164));
-            y += 16;
+            y += FONT_N.h + 1;
         } else {                                /* the line */
             tfont = mixfont = &FONT_N; w = tw_n(t->s, t->n);
             cv_text_mix((240 - w) / 2 + ox, y + oy, t->s, t->n, RGB(250, 244, 230));
@@ -2187,7 +2218,7 @@ static void sky_text(uint32_t y0, int32_t x0)   /* the story, set into the winds
             cv_text_mix1(x, y, t->s, t->n, RGB(250, 244, 230), (int32_t)f);
             continue;
         }
-        mixfont = t->col == 0u && !t->num ? &FONT_N : &FONT_T;
+        mixfont = &FONT_N;
         if (t->num) {
             uint32_t sel = t->num - 1u == ch_sel;
             if (t->first && sel) cv_text_mix(x, y, ">", 1, c_road_txt);
@@ -2195,7 +2226,7 @@ static void sky_text(uint32_t y0, int32_t x0)   /* the story, set into the winds
         } else cv_text_mix(x, y, t->s, t->n, t->col == 1u ? RGB(236, 128, 146) : c_road_txt);
     }
     y = txt_y + (int32_t)r * (FONT_N.h + 1) - (int32_t)y0;  /* more to read */
-    mixfont = &FONT_T;
+    mixfont = &FONT_N;
     if (y > -18 && y < 20 && all && !intro_fade_t && (page_now < npage || !sc_nch)) cv_text_mix(x, y, ">", 1, c_road_dim);
 }
 static void road_text_colours(int light)         /* dark text on a light sky, light on a dark one (-1: look) */
@@ -2225,6 +2256,7 @@ static uint32_t crv_moved, sky_moved, cam_moved, steer_chg;
 static void keep_draw(uint32_t y0, int32_t ox);
 static void cover_draw(uint32_t y0, int32_t ox);
 static void shelf_draw(uint32_t y0, int32_t ox);
+static void tape_draw(uint32_t y0, int32_t ox);
 static void trink_draw(uint32_t y0, int32_t ox);
 static void gcard_draw(uint32_t y0, int32_t ox);
 static uint32_t gcard_on;
@@ -2410,6 +2442,7 @@ static uint32_t draw_frame(void)                /* returns the pixels sent */
         else if (cover_on || (shelf_on && shelf_cov)) cover_draw(y0, -x0);
         else if (gcard_on) gcard_draw(y0, -x0);
         else if (pol_on) pol_draw(y0, -x0);
+        else if (tape_on) tape_draw(y0, -x0);
         else if (shelf_on && trink_on) trink_draw(y0, -x0);
         else if (shelf_on) shelf_draw(y0, -x0);
         if (keep_view) keep_view_draw(y0, -x0);
@@ -3472,12 +3505,15 @@ static void shelf_draw(uint32_t y0, int32_t ox)  /* the shelf: the covers; the o
         cv_text(10 + ox, 228 + oy, &FONT_S, "PLAY: ITS COVER", DIM);
     }
 }
-static uint32_t title_opts(uint8_t *ids)        /* the title's options: CONT. (a run saved), STORY, DRIVE, SHELF (a run kept) */
+#include "fourtrack.c"
+
+static uint32_t title_opts(uint8_t *ids)        /* the title's options: CONT. (a run saved), STORY, DRIVE, SHELF (always: the trinkets
+                                                 * are there from the start, the albums as runs are kept), TAPE (FOUR TRACK) */
 {
     uint32_t n = 0;
     if (saved_place) ids[n++] = 0;
     ids[n++] = 1; ids[n++] = 2;
-    if (shelf.n) ids[n++] = 3;
+    ids[n++] = 3; ids[n++] = 4;
     return n;
 }
 static void run_new(void)
@@ -3506,7 +3542,8 @@ static void drive_begin(uint32_t env)           /* onto a road: the car rolling,
     gmode = G_DRIVE; cab_on = 1; dash_dirty = 1; spd = 0; full_redraw = 1;
     cam_tick = eng_tick; cam_acc = 0;
     au_gain = 256; music = M_RADIO;
-    play_song(ST_CM(station), echo_on ? PH_ECHO : PH_NONE);
+    if (tape_drive) tp_play();                   /* (FOUR TRACK: the tape instead of the radio) */
+    else play_song(ST_CM(station), echo_on ? PH_ECHO : PH_NONE);
 }
 static void stretch_start(uint32_t env)         /* one stretch of the run: a road, a song */
 {
@@ -3713,7 +3750,11 @@ static void after_road(void)                    /* the song closed, the car stop
         tp->env = (uint8_t)run_env; tp->station = (uint8_t)station; tp->seed = last_seed;
         {   uint32_t mi = road_mq / 110000u; if (mi > 65535u) mi = 65535u;   /* (this road's miles, for the cards) */
             tp->pad[0] = (uint8_t)mi; tp->pad[1] = (uint8_t)(mi >> 8); }
-        if (!((shelf.trinkets >> (run_env % NENV)) & 1u)) { shelf.trinkets |= 1u << (run_env % NENV); shelf_dirty = 1; }   /* (its keepsake: a trinket, kept for good) */
+        if (!((shelf.trinkets >> (run_env % NENV)) & 1u)) {   /* its keepsake: a trinket, kept for good - saved now (the song has ended),
+                                                 * so a journey left unfinished keeps it too */
+            shelf.trinkets |= 1u << (run_env % NENV);
+            au_hold(); (void)blob_save(4, &shelf, sizeof shelf); au_mute = 0; shelf_dirty = 0;
+        }
         for (k = 0; k < NSTATIONS; k++) sum += heard_ticks[k];
         for (k = 0; k < NSTATIONS; k++) {       /* how it was heard: the share on each station, the notes over each */
             tp->pct[k] = (uint8_t)(sum ? (heard_ticks[k] * 100u + sum / 2u) / sum : (k == station ? 100u : 0u));
@@ -4257,7 +4298,10 @@ static void fade_swap(void)
         if (card_scene == JE_SCENE) { je_begin(); break; }   /* (the journey's story: its two pages) */
         scene_go(card_scene, 1); break;
     case A_TITLE: SHOT("title", 900u); load_bg(ART_TITLE); cab_on = 0; gmode = G_TITLE; music = M_RADIO; play_mode = MODE_STORY; run_phase = RP_NONE;
-        saved_place = run_load(); title_sel = 0; break;
+        saved_place = run_load(); title_sel = 0;
+        if (tape_back) { tape_back = 0; tape_drive = 0; tape_on = 1; tape_view = 0; eng_rate = 65536; eng_pitch = 0; apply_mutes(); full_redraw = 1; }   /* (back to the four tracks) */
+        else if (tape_on || tape_drive) tape_close();
+        break;
     }
 }
 
@@ -4516,9 +4560,9 @@ static void hud_compose(void)
         p = put_u(p, au_last_us); p = put_s(p, "/"); p = put_u(p, au_peak_us); p = put_s(p, "us ");
 #endif
         p = put_u(p, fps); p = put_s(p, "fps "); p = put_u(p, sent_pct); put_s(p, "%");
-    } else if (gmode == G_TITLE && !shelf_on) {   /* the menu: SELECT to move, PLAY to go */
-        static const char *const OPT[4] = {"CONT.", "STORY", "DRIVE", "SHELF"};
-        uint8_t ids[4];
+    } else if (gmode == G_TITLE && !shelf_on && !tape_on) {   /* the menu: SELECT to move, PLAY to go */
+        static const char *const OPT[5] = {"CONT.", "STORY", "DRIVE", "SHELF", "TAPE"};
+        uint8_t ids[5];
         uint32_t i, n = title_opts(ids);
         hud_nopt = n; hud_sel = title_sel;
         for (i = 0; i < n; i++) {
@@ -4594,13 +4638,18 @@ static void app_main(void)
         }
 #endif
         {   /* the four knobs: throttle, filter, echo, drive */
-            int32_t kv[4], q;
-            kv[0] = fm1_enc_take(ENC_KNOB1) + fm1_enc_take(ENC_PRESETS);   /* (PRESETS too: the speed) */ kv[1] = fm1_enc_take(ENC_KNOB2); kv[2] = fm1_enc_take(ENC_KNOB3); kv[3] = fm1_enc_take(ENC_KNOB4);
+            int32_t kv[4], q, kp = fm1_enc_take(ENC_PRESETS);
+            kv[0] = fm1_enc_take(ENC_KNOB1) + kp;   /* (PRESETS too: the speed) */ kv[1] = fm1_enc_take(ENC_KNOB2); kv[2] = fm1_enc_take(ENC_KNOB3); kv[3] = fm1_enc_take(ENC_KNOB4);
             if (cover_on && cov_rep) {          /* (the shelf full: any knob chooses which to replace) */
                 cov_knob += kv[0] + kv[1] + kv[2] + kv[3] + fm1_enc_take(ENC_ALGORITHM);
                 kv[0] = kv[1] = kv[2] = kv[3] = 0;
             } else if ((cover_on && !cov_saved_t) || (gmode == G_TITLE && shelf_on && shelf_cov)) {   /* (a cover up: the knobs make it yours) */
                 for (q = 0; q < 4; q++) { cover_turn((uint32_t)q, kv[q]); kv[q] = 0; }
+            }
+            if (gmode == G_TITLE && tape_on) {   /* (FOUR TRACK: KNOB1 the tempo; ALGORITHM a track's station, or a setting) */
+                tape_kv[0] += kv[0] - kp; tape_pre += kp; kv[0] = 0;   /* (PRESETS: the tempo; KNOB1: a new take) */
+                for (q = 1; q < 4; q++) { tape_kv[q] += kv[q]; kv[q] = 0; }
+                tape_alg += fm1_enc_take(ENC_ALGORITHM);
             }
             if (gmode == G_TITLE && shelf_on) {  /* (the shelf: any knob moves the choice) */
                 shelf_knob += kv[0] + kv[1] + kv[2] + kv[3] + fm1_enc_take(ENC_ALGORITHM);
@@ -4635,6 +4684,8 @@ static void app_main(void)
         }
 #endif
         if (fade_ph) { e = 0; b &= ~((1u << BTN_PLAY) | (1u << BTN_REC) | (1u << BTN_HOME)); keys_any = 0; }
+        if (gmode == G_TITLE && tape_on) { if (!fade_ph) tape_input(b, e, keys_any); b = 0; e = 0; keys_any = 0; }   /* FOUR TRACK */
+        if (tape_on || tape_drive) tape_tick();
         if (keep_view) {                        /* the keepsakes, up close: PLAY (or EDIT, HOME) puts them back */
             if (b & ((1u << BTN_PLAY) | (1u << BTN_SAVE) | (1u << BTN_EDIT) | (1u << BTN_HOME))) { keep_view = 0; full_redraw = 1; dash_dirty = 1; tut_t = now; }
             if (gmode != G_DRIVE || band_on || fade_ph) { keep_view = 0; full_redraw = 1; }
@@ -4683,7 +4734,8 @@ static void app_main(void)
                 else if (b & (1u << BTN_PLAY)) {
                     uint32_t act = menu_n == 3u ? pop_sel : pop_sel ? 2u : 0u;   /* 0 drive on, 1 the keepsakes, 2 the title */
                     pop_on = 0; full_redraw = 1; tut_t = now;
-                    if (act == 1u) keep_view = 1;
+                    if (act == 1u && tape_drive) { keys_release(); tape.env = (uint8_t)env_cur; tape_back = 1; fade_to(A_TITLE); }   /* (back to the four tracks) */
+                    else if (act == 1u) keep_view = 1;
                     else if (act == 2u) {           /* back to the title */
                         if (lp_st) lp_stop();
                         if (sg.armed || sg.on) sing_end();
@@ -4697,7 +4749,7 @@ static void app_main(void)
         }
         if (b & (1u << BTN_HOME)) {             /* HOME: the menu, on the road; on the title, the performance readout */
             if (gmode == G_TITLE) perf_on ^= 1u;
-            else if (gmode == G_DRIVE && !band_on && !(sg.armed || sg.on) && !keep_view) { pop_on = POP_MENU; pop_sel = 0; menu_n = play_mode == MODE_STORY ? 3u : 2u; }
+            else if (gmode == G_DRIVE && !band_on && !(sg.armed || sg.on) && !keep_view) { pop_on = POP_MENU; pop_sel = 0; menu_n = play_mode == MODE_STORY || tape_drive ? 3u : 2u; }
             full_redraw = 1;
         }
         if (gmode == G_TITLE && shelf_on) {      /* the shelf: SELECT to choose, PLAY its cover (and back), HOME or EDIT away */
@@ -4729,7 +4781,7 @@ static void app_main(void)
             if (b & ((1u << BTN_HOME) | (1u << BTN_EDIT))) { if (shelf_cov) cover_keep(shelf_sel % shelf.n); shelf_on = 0; shelf_cov = 0; album_n = 0; full_redraw = 1; }
             b = 0; e = 0;
         } else if (gmode == G_TITLE) {
-            uint8_t ids[4];
+            uint8_t ids[5];
             uint32_t n = title_opts(ids), o;
             if (b & (1u << BTN_OCT_UP)) e++;
             if (b & (1u << BTN_OCT_DOWN)) e--;
@@ -4740,7 +4792,8 @@ static void app_main(void)
                 if (o == 0u) { run_continue(); fade_to(A_FORK); }
                 else if (o == 1u) { run_new(); fade_to(A_SLEEVE); }   /* Side A, then the intro */
                 else if (o == 2u) { run_salt = fm1_ms * 2654435761u; run_env = ENV_SUBURBS; fade_to(A_FREE); }
-                else { shelf_on = 1; shelf_cov = 0; shelf_sel = 0; full_redraw = 1; }   /* the shelf */
+                else if (o == 3u) { shelf_on = 1; shelf_cov = 0; shelf_sel = 0; full_redraw = 1; }   /* the shelf */
+                else tape_open();               /* FOUR TRACK */
             }
         } else if (gmode == G_FORK && !fade_ph) {  /* the fork: SELECT (or OCT, or the arrows) between the two roads, PLAY to take one */
             if (b & (1u << BTN_OCT_UP)) e++;
@@ -4818,7 +4871,7 @@ static void app_main(void)
             if (!band_on) {
                 if (b & (1u << BTN_OCT_UP)) e++;
                 if (b & (1u << BTN_OCT_DOWN)) e--;
-                if (e) {                        /* the next station found (a story run's dial grows as you go) */
+                if (e && !tape_drive) {         /* the next station found (a story run's dial grows as you go) */
                     int32_t st = (int32_t)station, n = e < 0 ? -e : e, d = e < 0 ? -1 : 1, guard;
                     while (n--) for (guard = 0; guard < (int32_t)NSTATIONS; guard++) {
                         st = (st + d + (int32_t)NSTATIONS) % (int32_t)NSTATIONS;
@@ -4844,15 +4897,18 @@ static void app_main(void)
         }
         if (gmode == G_DRIVE && !band_on && !fade_ph && !paused && !(sg.armed || sg.on)) {   /* the groovebox */
             uint32_t q;
-            for (q = 0; q < 5u; q++) if (b & (1u << MIX_BTN[q])) { mix_off ^= 1u << q; apply_mutes(); dash_dirty = 1; }
-            if (b & (1u << BTN_FX)) { mix_off ^= 1u << PT_LEAD; apply_mutes(); dash_dirty = 1; }   /* FX: the song's lead back in (or out again: the keys over the top) */
-            if (b & (1u << BTN_REC)) lp_rec_button();
+            if (tape_drive) { tp_mutes(b); if (b & (1u << BTN_FX)) { tp_mute ^= 1u << TT_MEL; apply_mutes(); dash_dirty = 1; } }   /* (the tape's: as in FOUR TRACK) */
+            else {
+                for (q = 0; q < 5u; q++) if (b & (1u << MIX_BTN[q])) { mix_off ^= 1u << q; apply_mutes(); dash_dirty = 1; }
+                if (b & (1u << BTN_FX)) { mix_off ^= 1u << PT_LEAD; apply_mutes(); dash_dirty = 1; }
+            }   /* FX: the song's lead back in (or out again: the keys over the top) */
+            if ((b & (1u << BTN_REC)) && !tape_drive) lp_rec_button();
             keys_free();
         }
         if (gmode == G_DRIVE) lp_poll();
         if (lp_st == LP_ARMED) dash_dirty = 1;  /* (the count-in pulsing) */
         key_glow_on = opt_lights && gmode == G_DRIVE && !band_on && cur_meta;
-        if (!(sg.armed || sg.on)) sing_leds(0);   /* (the keys in key, lit; off when not wanted, or not driving) */
+        if (!(sg.armed || sg.on) && !tape_on) sing_leds(0);   /* (FOUR TRACK keeps its own key lights) */   /* (the keys in key, lit; off when not wanted, or not driving) */
         if (opt_chord && gmode == G_DRIVE && cur_meta) {   /* (a new bar: the chord again) */
             static int32_t cb = -1;
             int32_t bb = bar_at(cur_meta, eng_tick);

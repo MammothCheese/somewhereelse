@@ -78,8 +78,8 @@ On Windows with WSL (Ubuntu holding the toolchain in `~/.jieli/toolchain` and th
 wsl -d Ubuntu -- sh wsl_build.sh
 ```
 
-Or push a tag `vX.Y`: `.github/workflows/release.yml` builds the FM-1 and SMK-37 packages, runs the tests and
-publishes the release.
+Or push a tag `vX.Y`: `.github/workflows/release.yml` builds the FM-1 package, runs the tests and publishes the
+release.
 
 ## Licence
 

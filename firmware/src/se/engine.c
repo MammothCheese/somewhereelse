@@ -25,13 +25,15 @@
 #define INC_DHZ 19478u                           /* ... for 0.1 Hz */
 #define INC_16HZ 12174u                          /* ... for 1/16 Hz */
 #define SMP(x) ((x) / 2)                         /* a length in 44.1 kHz samples, at this rate */
-#define RV_SH 1                                  /* the reverb works every 2nd sample (11.025 kHz) */
+#define RV_SH 0                                  /* the reverb works every sample (22.05 kHz: it was every 2nd, 11.025 kHz - dull, grainy tails) */
+#define RV_X 2                                   /* (its lengths, made at 11.025 kHz, times this) */
 #else
 #define INC_HZ 97392u
 #define INC_DHZ 9739u
 #define INC_16HZ 6087u
 #define SMP(x) (x)
 #define RV_SH 2
+#define RV_X 1
 #endif
 #define NV 24                                    /* voices (24 string buffers fit the FM-1's pool) */
 #define NVA 10                                   /* ... of which at most this many sound at once (the rest: the oldest gives way) */
@@ -62,6 +64,7 @@ static int32_t softclip(int32_t x)              /* tanh, input Q15 with range +-
 /* The groovebox controls (the game's, never reset by a new song) */
 volatile int32_t eng_rate = 65536;              /* how fast the song goes (Q16): it follows the car; 0 = stopped */
 volatile int32_t eng_pitch;                     /* every note bent by this (1/256 semitone): the tape stopping */
+volatile int32_t eng_wow;                       /* tape wobble on top of the style's (FOUR TRACK's KNOB4) */
 volatile int32_t eng_drift;                     /* each note started up to this far off true (1/256 semitone): imperfect tuning */
 static uint32_t drift_x = 0x2545F491u;
 volatile int32_t eng_filter;                    /* DJ filter: -127 low-pass closed .. 0 open .. 127 high-pass */
@@ -278,6 +281,20 @@ static void render_fm(voice_t *v, int32_t *out, uint32_t n)
             if (p->mix2) {
                 v->idx2 = mul30(v->idx2, T_DECAY16[p->idx2_d]);
                 v->fmI2 = ((int32_t)(((int64_t)p->idx2 * 64 * v->idx2) >> 30) * vi / 191) * 1304 >> 6;
+            }
+            {   /* (no overtones past the top: the brightness held where the highest that matter would fold back, as they did on
+                 * the high bells - Carson's rule, half as much again. An index of 1 radian is fmI 20860.) */
+                uint32_t room = 0x80000000u - (v->inc[0] < 0x80000000u ? v->inc[0] : 0x7FFFFFFFu);
+                int32_t r8 = (int32_t)((room >> 8) / ((v->inc[1] >> 16) + 1u)), cap = (r8 - 256) * 3 / 2;
+                if (cap < 64) cap = 64;
+                cap = cap * 81;
+                if (v->fmI > cap) v->fmI = cap;
+                if (p->mix2) {
+                    r8 = (int32_t)((room >> 8) / ((v->inc[2] >> 16) + 1u)); cap = (r8 - 256) * 3 / 2;
+                    if (cap < 64) cap = 64;
+                    cap = cap * 81;
+                    if (v->fmI2 > cap) v->fmI2 = cap;
+                }
             }
             v->lvl2 = lvl * 3 / 4;
             if (p->trem_depth) v->lvl2 = mul15(v->lvl2, 32768 - ((int32_t)p->trem_depth * (sine(v->lfo2) + 32768) >> 9));
@@ -598,7 +615,7 @@ static void note_off(int trk, int note)
 }
 
 /* ------------------------------------------------------------------------------------------ effects */
-static const uint16_t COMB_L[4] = {279, 297, 319, 339}, AP_L[4] = {139, 110, 85, 56};   /* at 11.025 kHz (a quarter of the rate) */
+static const uint16_t COMB_L[4] = {279, 297, 319, 339}, AP_L[4] = {139, 110, 85, 56};   /* at 11.025 kHz (x RV_X at the reverb's rate; the buffers hold x2) */
 static int16_t RV_C[2][4][700] ENG_POOL, RV_A[2][4][300] ENG_POOL;
 static uint16_t rv_ci[2][4], rv_ai[2][4];
 static int32_t rv_fs[2][4], rv_acc, rv_l0, rv_r0, rv_l1, rv_r1;
@@ -631,12 +648,27 @@ static void fx_reset(void)
     dl_lp[0] = dl_lp[1] = 0;
 }
 
+static int32_t rv_dmp_of = -1, rv_dmp;
+static uint32_t rv_isqrt(uint32_t x)            /* (the integer square root, once per style) */
+{
+    uint32_t r = 0, b = 1u << 30;
+    while (b > x) b >>= 2;
+    while (b) { if (x >= r + b) { x -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; }
+    return r;
+}
 static int32_t reverb(int ch, int32_t in)
 {
-    int32_t fb = 23000 + ST->rsize * 36, dmp = ST->rdamp * 100, acc = 0, i;
+    int32_t fb = 23000 + ST->rsize * 36, dmp, acc = 0, i;
+    if ((int32_t)ST->rdamp != rv_dmp_of) {     /* the damping, as it was at 11.025 kHz: at RV_X times the rate, the same pole is its
+                                                 * RV_X-th root (the comb's feedback needs nothing: its length grew with the rate) */
+        int32_t d = ST->rdamp * 100;
+        rv_dmp_of = ST->rdamp;
+        rv_dmp = RV_X == 2 ? (int32_t)rv_isqrt((uint32_t)d * 32768u) : d;
+    }
+    dmp = rv_dmp;
     in >>= 3;
     for (i = 0; i < 4; i++) {
-        uint32_t L = COMB_L[i] + (ch ? 6 : 0), j = rv_ci[ch][i];
+        uint32_t L = (COMB_L[i] + (ch ? 6u : 0u)) * RV_X, j = rv_ci[ch][i];
         int32_t o = RV_C[ch][i][j];
         rv_fs[ch][i] = mul15s(o, 32768 - dmp) + mul15s(rv_fs[ch][i], dmp);
         RV_C[ch][i][j] = (int16_t)clamp16(in + mul15s(rv_fs[ch][i], fb));
@@ -645,7 +677,7 @@ static int32_t reverb(int ch, int32_t in)
     }
     acc >>= 1;
     for (i = 0; i < 4; i++) {
-        uint32_t L = AP_L[i] + (ch ? 6 : 0), j = rv_ai[ch][i];
+        uint32_t L = (AP_L[i] + (ch ? 6u : 0u)) * RV_X, j = rv_ai[ch][i];
         int32_t bo = RV_A[ch][i][j], o = bo - acc;
         RV_A[ch][i][j] = (int16_t)clamp16(acc + (bo >> 1));
         rv_ai[ch][i] = j + 1 >= L ? 0 : j + 1;
@@ -658,12 +690,12 @@ static int32_t reverb(int ch, int32_t in)
 static int32_t spring(int32_t x)
 {
     int i;
-    onepole(&spr_hp, x, ONEPOLE[40]); x -= spr_hp;
+    onepole(&spr_hp, x, ONEPOLE[RV_X == 2 ? 25 : 40]); x -= spr_hp;   /* (~180 Hz either way: the table's made at the engine's rate, an octave is ~15 codes) */
     for (i = 0; i < 6; i++) {
         uint8_t j = spr_i[i];
         int32_t bo = SPR[i][j], o = bo - mul15(x, 20300);
         SPR[i][j] = (int16_t)clamp16(x + mul15(o, 20300));
-        spr_i[i] = (uint8_t)(j + 1 >= SPR_L[i] ? 0 : j + 1);
+        spr_i[i] = (uint8_t)(j + 1 >= SPR_L[i] * RV_X ? 0 : j + 1);
         x = o;
     }
     return x;
@@ -973,10 +1005,10 @@ int eng_render(int16_t *out, uint32_t n)
             R += wr * rlvl >> 7;
         }
         /* tape wow and flutter */
-        if (ST->wow || ST->flutter) {
+        if (ST->wow || ST->flutter || eng_wow) {
             WOW[0][wow_w] = (int16_t)clamp16(L); WOW[1][wow_w] = (int16_t)clamp16(R);
             wow_l1 += 55u * INC_DHZ; wow_l2 += 65u * INC_DHZ;
-            int32_t d = (SMP(700) << 16) + sine(wow_l1) * ST->wow * SMP(2) + sine(wow_l2) * ST->flutter / (2 / SMP(2));
+            int32_t d = (SMP(700) << 16) + sine(wow_l1) * (ST->wow + eng_wow) * SMP(2) + sine(wow_l2) * ST->flutter / (2 / SMP(2));
             L = frac_read(WOW[0], WOW_N - 1, wow_w, d); R = frac_read(WOW[1], WOW_N - 1, wow_w, d);
             wow_w = (wow_w + 1) & (WOW_N - 1);
         }
