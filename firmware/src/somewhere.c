@@ -1265,24 +1265,33 @@ static void cypress(int32_t x, int32_t yb, int32_t s, uint32_t key)   /* a bald 
 }
 /* ---- the storm's lightning: now and then, a fork down to the horizon, flickering twice ---- */
 static uint32_t ltn_t0, ltn_next = 2500u, ltn_x, ltn_h;
+static int32_t ltn_flash(void)                  /* the whole view, lit by the strike: a flash, a dip, a second flash */
+{
+    uint32_t e = fm1_ms - ltn_t0;
+    if (env_cur != ENV_STORM || !ltn_t0) return 0;
+    return e < 50u ? 170 : e < 120u ? 80 : (e > 190u && e < 240u) ? 130 : (e > 240u && e < 320u) ? 50 : 0;
+}
 static void lightning_rects(void)
 {
     uint32_t e = fm1_ms - ltn_t0, k;
-    int32_t x, y, y0 = HZ - 44;
+    int32_t x, y, y0 = HZ - 72;
     static uint32_t was_storm;
     if (env_cur != ENV_STORM) { was_storm = 0; return; }
-    if (!was_storm) { was_storm = 1; ltn_next = fm1_ms + 1000u + hash2(fm1_ms, 5u) % 1500u; ltn_t0 = 0; e = 9999u; }   /* (arriving: the first soon after) */
-    if (fm1_ms >= ltn_next) {                   /* the next strike: somewhere along the horizon, 2.5-7 s on */
-        ltn_t0 = fm1_ms; ltn_h = hash2(fm1_ms, 0x1717u); ltn_x = 20u + ltn_h % 200u;
-        ltn_next = fm1_ms + 2500u + (ltn_h >> 8) % 4500u; e = 0;
+    if (!was_storm) { was_storm = 1; ltn_next = fm1_ms + 800u + hash2(fm1_ms, 5u) % 1000u; ltn_t0 = 0; e = 9999u; }   /* (arriving: the first soon after) */
+    if (fm1_ms >= ltn_next) {                   /* the next strike: somewhere along the horizon, 1.5-4.5 s on */
+        ltn_t0 = fm1_ms; ltn_h = hash2(fm1_ms, 0x1717u); ltn_x = 30u + ltn_h % 180u;
+        ltn_next = fm1_ms + 1500u + (ltn_h >> 8) % 3000u; e = 0;
     }
-    if (!(e < 110u || (e > 180u && e < 300u) || (e > 380u && e < 430u))) return;   /* (on, off, on, off, a last flicker) */
+    if (!(e < 120u || (e > 190u && e < 320u) || (e > 400u && e < 450u))) return;   /* (on, off, on, off, a last flicker) */
     x = (int32_t)ltn_x;
-    for (k = 0; k < 6; k++) {                   /* the bolt, jagged, a little wider near the top */
-        int32_t dx = (int32_t)((ltn_h >> (k * 3)) % 9u) - 4, nx = x + dx, y1 = y0 + 7 * (int32_t)(k + 1), j;
-        y = y0 + 7 * (int32_t)k;
-        for (j = 0; j < 7; j++) add_rect(x + dx * j / 7, y + j, x + dx * j / 7 + (k < 2 ? 1 : 0), y + j, MAT_SUN);
-        if (k == 2) for (j = 0; j < 9; j++) add_rect(nx + ((ltn_h & 1u) ? j : -j), y1 + j / 2, nx + ((ltn_h & 1u) ? j : -j), y1 + j / 2, MAT_SUN);   /* (a branch) */
+    for (k = 0; k < 8; k++) {                   /* the bolt: from high in the cloud down to the horizon, jagged, thick at the top */
+        int32_t dx = (int32_t)((ltn_h >> (k * 3)) % 13u) - 6, nx = x + dx, y1 = y0 + 9 * (int32_t)(k + 1), j, wd = k < 3 ? 2 : 1;
+        y = y0 + 9 * (int32_t)k;
+        for (j = 0; j < 9; j++) add_rect(x + dx * j / 9, y + j, x + dx * j / 9 + wd, y + j, MAT_SUN);
+        if (k == 2 || k == 5) {                 /* (branches, forking off sideways) */
+            int32_t dir = ((ltn_h >> (k + 9)) & 1u) ? 1 : -1, L = k == 2 ? 14 : 9;
+            for (j = 0; j < L; j++) add_rect(nx + dir * j, y1 + j * 2 / 3, nx + dir * j, y1 + j * 2 / 3, MAT_SUN);
+        }
         x = nx;
     }
 }
@@ -4927,6 +4936,9 @@ static void app_main(void)
                 wash = 256 - (int32_t)((now - wash_t0) * 256u / 400u);
                 if (wash <= 0) { wash = 0; wash_ph = 0; }
                 full_redraw = 1;
+            } else if (!fin_t0 && gmode == G_DRIVE && bg_live) {   /* (the storm: the view lit up by the lightning) */
+                int32_t fl = ltn_flash();
+                if (fl != wash) { wash = fl; full_redraw = 1; }
             }
             if (grading) {                      /* the colours ease to the new station over 1.2 s */
                 int32_t g = (int32_t)((now - grade_t0) * 256u / 1200u);

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111111">
+<title>Somewhere Else - the guide</title>
+<meta name="description" content="Somewhere Else, a playable concept album for the M-VAVE FM-1: a road trip with a soundtrack that writes itself.">
+<link rel="icon" href="guide/sleeve1.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Lato:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #EFE6D0; --paper2: #E6DAC0; --ink: #26211C; --sub: #5E554B; --rule: #CDBF9F;
+  --night: #1B2236; --coral: #EE7A5E; --sun: #F5A97A; --teal: #2E7A80; --gold: #E5B25A; --sage: #8FAE8B; --brown: #5A3A24; --cream: #F6EEDC;
+  --disp: "Bowlby One", "Gill Sans Ultra Bold", "Arial Black", Impact, sans-serif;
+  --sans: "Gill Sans", "Gill Sans MT", Lato, "Segoe UI", Calibri, sans-serif;
+  --serif: "EB Garamond", Garamond, Georgia, serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); scroll-behavior: smooth; }
+body { margin: 0; color: var(--ink); font: 18px/1.6 var(--serif); }
+img.px, .px img { image-rendering: pixelated; image-rendering: crisp-edges; }
+a { color: var(--teal); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+/* the black band across the top, as the old park folders had */
+.band-top { background: #111; color: #fff; }
+.band-top .wrap { display: grid; grid-template-columns: 1fr auto; align-items: end; padding-top: 22px; padding-bottom: 16px; gap: 20px; }
+.band-top h1 { font: 400 clamp(44px, 8vw, 92px)/.9 var(--disp); margin: 0; letter-spacing: 1px; }
+.band-top .what { font: 600 15px/1.35 var(--sans); text-align: right; color: #D8D0C0; letter-spacing: .5px; }
+.band-top .what b { display: block; color: #fff; font-size: 18px; letter-spacing: 1px; }
+.band-top .tag { grid-column: 1 / -1; display: flex; justify-content: space-between; border-top: 2px solid #fff; padding-top: 8px;
+  font: 600 14px var(--sans); letter-spacing: 3px; text-transform: uppercase; color: #D8D0C0; }
+nav.idx { background: var(--night); }
+nav.idx ul { display: flex; flex-wrap: wrap; gap: 4px 22px; list-style: none; margin: 0; padding: 10px 0; }
+nav.idx a { color: var(--cream); text-decoration: none; font: 600 14px var(--sans); letter-spacing: 2px; text-transform: uppercase; }
+nav.idx a:hover { color: var(--gold); }
+
+/* the hero: a poster and a welcome */
+.hero { display: grid; grid-template-columns: 410px 1fr; gap: 50px; padding: 44px 0 20px; align-items: center; }
+.poster { background: var(--night); padding: 18px 18px 0; border: 8px solid var(--cream); outline: 2px solid var(--ink); box-shadow: 10px 10px 0 var(--brown); }
+.poster .screen { background: #000; padding: 10px; border-radius: 6px; }
+.poster .screen img { display: block; width: 100%; height: auto; }
+.poster .cap { font: 400 clamp(26px, 3.6vw, 40px)/1 var(--disp); color: var(--cream); text-align: center; padding: 16px 0 8px; letter-spacing: 1px; }
+.poster .cap small { display: block; font: 700 13px var(--sans); letter-spacing: 6px; color: var(--gold); margin-top: 8px; }
+.poster .band { display: block; width: calc(100% + 36px); margin: 6px -18px 0; height: 60px; }
+.kicker { font: 700 13px var(--sans); letter-spacing: 4px; text-transform: uppercase; color: var(--coral); }
+.hero h2 { font: 400 clamp(30px, 3.8vw, 44px)/1.05 var(--disp); margin: 8px 0 18px; }
+.lede { font-size: 21px; line-height: 1.55; margin: 0 0 16px; }
+.lede.small { font-size: 18px; color: var(--sub); }
+.ticket { display: grid; grid-template-columns: 1fr 120px; margin: 26px 0 8px; filter: drop-shadow(6px 6px 0 var(--brown)); }
+.ticket .main { background: var(--coral); color: var(--ink); padding: 16px 20px; border-radius: 10px 0 0 10px; }
+.ticket .main .t1 { font: 700 12px var(--sans); letter-spacing: 3px; display: flex; justify-content: space-between; }
+.ticket .main .rt { font: 400 26px/1.1 var(--disp); margin: 8px 0 12px; }
+.ticket .btn { display: inline-block; background: var(--ink); color: var(--cream); text-decoration: none; font: 700 15px var(--sans);
+  letter-spacing: 1px; padding: 9px 16px; border-radius: 6px; margin: 0 8px 6px 0; }
+.ticket .btn.alt { background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+.ticket .stub { background: var(--gold); border-left: 3px dashed var(--ink); border-radius: 0 10px 10px 0; display: flex; flex-direction: column;
+  justify-content: center; align-items: center; font: 700 11px var(--sans); letter-spacing: 2px; text-align: center; padding: 8px; }
+.ticket .stub b { font: 400 24px var(--disp); letter-spacing: 1px; margin: 4px 0; }
+
+.links { margin: 24px 0 6px; }
+.links .btn { display: inline-block; background: var(--ink); color: var(--cream); text-decoration: none; font: 700 16px var(--sans); letter-spacing: 1px;
+  padding: 11px 20px; border-radius: 6px; margin: 0 10px 10px 0; box-shadow: 4px 4px 0 var(--coral); }
+.links .btn.alt { background: var(--cream); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--teal); }
+.poster .cap { font-size: 32px; }
+
+/* sections */
+section { padding: 34px 0 10px; }
+.head { display: flex; align-items: center; gap: 16px; border-top: 3px solid var(--ink); padding-top: 14px; margin-bottom: 20px; }
+.head h2 { font: 400 clamp(28px, 3.4vw, 40px)/1 var(--disp); margin: 0; }
+.head .no { flex: none; width: 54px; height: 54px; border-radius: 50%; background: var(--c, var(--teal)); color: var(--cream);
+  font: 400 26px/54px var(--disp); text-align: center; border: 3px solid var(--ink); }
+.head .side { margin-left: auto; font: 700 13px var(--sans); letter-spacing: 3px; text-transform: uppercase; color: var(--sub); }
+.cols { display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: start; }
+.cols.rev > :first-child { order: 2; }
+.sub { font-size: 19px; color: var(--sub); margin: 0 0 14px; }
+p { margin: 0 0 12px; }
+.ranger { background: var(--cream); border: 2px solid var(--ink); border-left: 10px solid var(--c, var(--teal)); padding: 12px 16px; margin: 16px 0;
+  font: 17px/1.5 var(--sans); }
+.ranger b { font-weight: 700; letter-spacing: 1px; text-transform: uppercase; font-size: 13px; display: block; color: var(--c, var(--teal)); }
+.frame { background: #000; padding: 8px; border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--c, var(--teal)); }
+.frame img { display: block; width: 100%; height: auto; }
+.cap { font: italic 15px var(--serif); color: var(--sub); margin: 10px 0 0; text-align: center; }
+
+/* 1: the radio dial */
+.dial { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.dial figure { margin: 0; background: #000; border: 2px solid var(--ink); }
+.dial img { display: block; width: 100%; height: auto; }
+.dial figcaption { background: var(--night); color: var(--cream); padding: 5px 6px 6px; font: 700 11px/1.25 var(--sans); letter-spacing: 1px; }
+.dial figcaption span { display: block; font-weight: 400; color: var(--gold); letter-spacing: 0; }
+
+/* 2: the keys */
+.keys { display: flex; height: 92px; margin: 16px 0 6px; position: relative; }
+.keys i { flex: 1; background: var(--cream); border: 2px solid var(--ink); border-right: 0; border-radius: 0 0 5px 5px; }
+.keys i:last-child { border-right: 2px solid var(--ink); }
+.keys i.on { background: var(--teal); }
+.keys b { position: absolute; top: 0; width: 5.5%; height: 56px; background: var(--ink); border-radius: 0 0 4px 4px; }
+.keys b.on { background: var(--coral); }
+
+/* 3: the world */
+.trio { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.trio figure { margin: 0; }
+.trio .frame { box-shadow: 6px 6px 0 var(--c); }
+
+/* 4: the road map */
+.route { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px 18px; padding: 10px 0 0; }
+.route .stop { position: relative; text-align: center; }
+.route .stop img { width: 100%; height: auto; display: block; border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--brown); }
+.route .stop .n { font: 400 15px var(--disp); margin-top: 10px; }
+.route .stop .n span { display: block; font: 700 11px var(--sans); letter-spacing: 2px; color: var(--sub); text-transform: uppercase; }
+.route .stop.story::after { content: "STORY"; position: absolute; top: -10px; right: -8px; background: var(--coral); color: var(--ink); font: 700 11px var(--sans);
+  letter-spacing: 2px; padding: 3px 8px; border: 2px solid var(--ink); transform: rotate(6deg); }
+.finale { display: grid; grid-template-columns: 1fr 1.2fr; gap: 30px; align-items: center; margin-top: 30px; background: var(--paper2); border: 2px solid var(--ink); padding: 20px; }
+
+/* the sights: trailhead signs */
+.signs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.sign { background: var(--brown); border: 3px solid var(--ink); border-radius: 8px; padding: 6px 6px 0; box-shadow: 4px 4px 0 rgba(38, 33, 28, .35); }
+.sign img { display: block; width: 100%; height: auto; border-radius: 3px; }
+.sign div { color: var(--cream); font: 700 13px/1.25 var(--sans); letter-spacing: 1.5px; text-transform: uppercase; padding: 8px 4px 9px; text-align: center; }
+.sign div span { display: block; font: 400 11px var(--sans); letter-spacing: 1px; color: var(--gold); text-transform: none; margin-top: 2px; }
+
+/* the field guide */
+.field { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 2px solid var(--ink); border-left: 2px solid var(--ink); }
+.field div { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; padding: 10px 12px; border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink); background: var(--cream); }
+.field img { width: 56px; height: 56px; image-rendering: pixelated; background: var(--night); border-radius: 4px; padding: 7px; }
+.field b { display: block; font: 700 14px/1.2 var(--sans); }
+.field span { font: italic 13px/1.2 var(--serif); color: var(--sub); }
+.field em { font: 700 10px var(--sans); color: var(--coral); letter-spacing: 2px; font-style: normal; }
+
+/* visitor information */
+.info { display: grid; grid-template-columns: 1.3fr 1fr; gap: 30px; }
+table.k { border-collapse: collapse; width: 100%; font: 16px var(--sans); }
+table.k td { padding: 7px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.k td:first-child { white-space: nowrap; width: 1%; font-weight: 700; }
+kbd { font: 700 12px var(--sans); letter-spacing: 1px; background: var(--ink); color: var(--cream); border-radius: 3px; padding: 1px 6px; }
+.box { background: var(--cream); border: 2px solid var(--ink); padding: 16px 18px; margin-bottom: 18px; font: 16px/1.5 var(--sans); }
+.box h3 { font: 400 20px var(--disp); margin: 0 0 8px; color: var(--c, var(--teal)); }
+
+/* the four points of interest */
+.four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+.four article { position: relative; }
+.four .frame { box-shadow: 6px 6px 0 var(--c); }
+.four .frame img { aspect-ratio: 1; object-fit: cover; }
+.four .no { position: absolute; top: -12px; left: -12px; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: var(--cream);
+  font: 400 20px/40px var(--disp); text-align: center; border: 3px solid var(--ink); }
+.four h3 { font: 400 19px/1.15 var(--disp); margin: 16px 0 6px; }
+.four p { font-size: 17px; line-height: 1.45; color: var(--sub); margin: 0; }
+@media (max-width: 860px) { .four { grid-template-columns: repeat(2, 1fr); } }
+footer { background: #111; color: #A99F8E; font: 14px/1.5 var(--sans); margin-top: 40px; }
+footer .wrap { padding: 22px 24px 30px; }
+footer .band { display: block; width: 100%; height: 50px; }
+@media (max-width: 860px) {
+  .hero, .cols, .info, .finale { grid-template-columns: 1fr; }
+  .cols.rev > :first-child { order: 0; }
+  .dial { grid-template-columns: repeat(2, 1fr); }
+  .route, .signs, .field { grid-template-columns: repeat(2, 1fr); }
+  .band-top .wrap { grid-template-columns: 1fr; } .band-top .what { text-align: left; }
+}
+</style>
+</head>
+<body>
+<header class="band-top"><div class="wrap">
+  <h1>Somewhere Else</h1>
+  <div class="what"><b>for the M-VAVE FM-1</b></div>
+  <div class="tag"><span>Visitor guide</span><span>Open all year · Admission free</span></div>
+</div></header>
+
+<main class="wrap">
+<div class="hero">
+  <figure class="poster" style="margin:0">
+    <div class="screen"><img class="px" src="guide/drive.gif" width="240" height="240" alt="Driving in Somewhere Else through the aurora, the painted desert, tulip fields, a refinery at night, a storm and more"></div>
+    <div class="cap">See Somewhere Else<small>BY ROAD · BY RADIO</small></div>
+    <svg class="band" viewBox="0 0 480 60" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><polygon points="0,60 0,13 34,13 34,23 54,23 54,17 89,17 89,21 125,21 125,24 143,24 143,25 159,25 159,21 183,21 183,23 206,23 206,12 244,12 244,21 277,21 277,23 308,23 308,18 344,18 344,10 367,10 367,26 387,26 387,22 415,22 415,29 431,29 431,27 471,27 471,8 492,8 480,60" fill="#2E7A80"/><polygon points="0,60 0,40 34,40 34,17 59,17 59,40 75,40 75,24 106,24 106,35 145,35 145,28 183,28 183,29 211,29 211,39 245,39 245,30 265,30 265,27 284,27 284,17 304,17 304,31 326,31 326,24 363,24 363,29 403,29 403,36 428,36 428,29 460,29 460,28 494,28 480,60" fill="#8FAE8B"/><polygon points="0,60 0,37 33,37 33,44 62,44 62,44 85,44 85,36 122,36 122,26 146,26 146,45 183,45 183,48 204,48 204,48 230,48 230,43 264,43 264,44 283,44 283,48 319,48 319,32 355,32 355,44 379,44 379,35 398,35 398,28 429,28 429,46 460,46 460,28 487,28 480,60" fill="#E5B25A"/><polygon points="0,60 0,38 29,38 29,40 45,40 45,45 74,45 74,60 103,60 103,39 120,39 120,55 155,55 155,60 172,60 172,48 210,48 210,54 236,54 236,53 260,53 260,52 283,52 283,37 308,37 308,36 326,36 326,39 361,39 361,53 378,53 378,42 407,42 407,45 442,45 442,44 462,44 462,58 479,58 479,46 505,46 480,60" fill="#EE7A5E"/></svg>
+  </figure>
+  <div>
+    <div class="kicker">Welcome, traveller</div>
+    <h2>A road trip that writes its own soundtrack.</h2>
+    <p class="lede">Somewhere Else is about experiencing music. Play through the story or just get in the car and drive.</p>
+    <div class="links"><a class="btn" href="https://github.com/MammothCheese/somewhereelse/releases">Download the game</a><a class="btn alt" href="play.html">Play in your browser</a><a class="btn alt" href="https://github.com/MammothCheese/somewhereelse">Source on GitHub</a></div>
+  </div>
+  </div>
+</div>
+
+<section>
+  <div class="head"><h2>Points of interest</h2></div>
+  <div class="four"><article style="--c:var(--coral)"><div class="frame"><img class="px" src="guide/station_3.png" alt=""></div><div class="no">1</div><h3>A soundtrack that generates itself</h3><p>Original music composed in real time, across ten genres. Change station and speed to shape it.</p></article><article style="--c:var(--teal)"><div class="frame"><img class="px" src="guide/jam.png" alt=""></div><div class="no">2</div><h3>A road trip you can jam along to</h3><p>The keys play over the song. Join in as much or as little as you like.</p></article><article style="--c:var(--gold)"><div class="frame"><img class="px" src="guide/road_24.png" alt=""></div><div class="no">3</div><h3>A beautifully stylised world</h3><p>Stormy plains, tulip fields, lit-up refineries and the northern lights, in modernist pixel art.</p></article><article style="--c:var(--sage)"><div class="frame"><img class="px" src="guide/cover.png" alt=""></div><div class="no">4</div><h3>A different journey every time</h3><p>Choose your road, collect keepsakes, and end with an album cover made from where you went.</p></article></div>
+</section>
+
+<section style="--c: var(--teal)">
+  <div class="head"><h2>At the wheel</h2><span class="side">The main controls</span></div>
+  <div class="info">
+    <table class="k">
+      <tr><td><kbd>SELECT</kbd></td><td>Change the radio station</td></tr>
+      <tr><td><kbd>KNOB1</kbd></td><td>Your speed: the song keeps pace</td></tr>
+      <tr><td>The keys</td><td>Play along, always in key</td></tr>
+      <tr><td><kbd>FX</kbd></td><td>Take the melody out and play it yourself</td></tr>
+      <tr><td><kbd>REC</kbd></td><td>Loop four bars of what you play</td></tr>
+      <tr><td><kbd>PLAY</kbd></td><td>Choose: at the title, the forks and the stories</td></tr>
+    </table>
+    <div class="box" style="--c: var(--coral)"><h3>Getting there</h3>Download <b>somewhere-1.0.fwsc</b> from the <a href="https://github.com/MammothCheese/somewhereelse/releases">releases</a> and install it like any Felucca-family firmware for the FM-1. Free and open source (GPL-3.0).</div>
+  </div>
+</section>
+</main>
+
+<footer><svg class="band" viewBox="0 0 480 50" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><polygon points="0,50 0,20 35,20 35,17 59,17 59,10 80,10 80,27 96,27 96,16 128,16 128,20 163,20 163,8 189,8 189,23 224,23 224,28 241,28 241,29 269,29 269,11 307,11 307,20 346,20 346,19 367,19 367,11 390,11 390,7 409,7 409,10 441,10 441,24 459,24 459,30 497,30 480,50" fill="#2E7A80"/><polygon points="0,50 0,28 39,28 39,19 64,19 64,22 101,22 101,23 140,23 140,29 158,29 158,40 182,40 182,22 210,22 210,24 236,24 236,17 258,17 258,38 274,38 274,29 291,29 291,28 322,28 322,20 338,20 338,23 367,23 367,39 386,39 386,35 402,35 402,19 442,19 442,34 464,34 464,22 490,22 480,50" fill="#3A4A62"/><polygon points="0,50 0,26 18,26 18,30 51,30 51,26 83,26 83,28 117,28 117,41 150,41 150,32 179,32 179,28 207,28 207,32 243,32 243,50 261,50 261,48 295,48 295,30 316,30 316,45 355,45 355,27 372,27 372,34 405,34 405,47 440,47 440,30 479,30 479,34 518,34 480,50" fill="#1B2236"/></svg><div class="wrap">
+  Somewhere Else is free software (GPL-3.0), built on Dinghy and the Felucca platform. "M-VAVE" and "FM-1" belong to their owners; this game is not made or endorsed by them.
+</div></footer>
+</body>
+</html>
