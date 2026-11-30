@@ -2091,7 +2091,7 @@ static void lp_poll(void)                       /* the looper: four bars recorde
 }
 /* each piece's level, so the stations sound about as loud as each other: measured over 32 s of each (tools/station_levels.py),
  * on the full range, what a small speaker plays (above 300 Hz) and the upper mids (above 1 kHz), averaged; 256 = as made */
-static const uint16_t CM_LVL[NCM] = {167, 285, 483, 212, 163, 256, 256, 216, 428, 342, 256, 256, 411, 256, 256, 307, 256};
+static const uint16_t CM_LVL[NCM] = {165, 278, 386, 209, 150, 256, 256, 220, 407, 590, 256, 256, 349, 256, 256, 340, 256};
 static void play_song_after(uint32_t st)
 {
     cur_st = st;
@@ -2147,7 +2147,7 @@ static void dash_live(uint32_t y0)              /* the dashboard's displays, int
         cv_rect(107, 177 + oy, opt_chord ? 125 : 100, 27, mix565(RGB(8, 8, 8), RGB(60, 150, 140), (int32_t)(lit * lit / 256u)));
     }
     for (k = 0; k < 16; k++)                     /* speedometer */
-        if ((uint32_t)k < spd * 16u / 90u) cv_rect(CAB_SEG[k][0] - 1, CAB_SEG[k][1] - 1 + oy, 4, 4, C_VFD);
+        if ((uint32_t)k < spd * 16u / 82u) cv_rect(CAB_SEG[k][0] - 1, CAB_SEG[k][1] - 1 + oy, 4, 4, C_VFD);
     b[0] = (char)(spd >= 10u ? '0' + spd / 10u % 10u : ' '); b[1] = (char)('0' + spd % 10u); b[2] = 0;
     seven(40, 188 + oy, 14, b, C_VFD);
     for (k = 0; k < 6; k++)                      /* fuel */
@@ -4613,7 +4613,7 @@ static void hud_compose(void)
             val = lp_st == LP_REC ? (eng_tick - lp_t0) / BAR + 1u : 0u;
         } else if (knob_t && fm1_ms - knob_t < 1500u) {
             put_s(vfd_msg, KNOB_NAME[knob_k]); kind = 5;
-            val = knob_k == 0u ? (uint32_t)thr * 100u / 75u : knob_k == 1u ? (uint32_t)(djf + 127) * 100u / 254u
+            val = knob_k == 0u ? (uint32_t)thr * 100u / 82u : knob_k == 1u ? (uint32_t)(djf + 127) * 100u / 254u
                 : knob_k == 2u ? (uint32_t)echo * 100u / 255u : (uint32_t)drv * 100u / 127u;
         } else if (lp_st == LP_LOOP) { put_s(vfd_msg, "LOOP"); kind = 4; val = eng_tick >= lp_cyc ? (eng_tick - lp_cyc) / BAR % 4u + 1u : 4u; }
         if ((kind << 24 | val << 8 | mix_off) != vfd_kv) { vfd_kv = kind << 24 | val << 8 | mix_off; vfd_kind = kind; vfd_val = val; dash_dirty = 1; }
@@ -4827,7 +4827,7 @@ static void app_main(void)
                 kv[0] = kv[1] = kv[2] = kv[3] = 0;
             }
             for (q = 0; q < 4; q++) if (kv[q]) { knob_k = (uint32_t)q; knob_t = now | 1u; tut_kv[q] += kv[q] < 0 ? -kv[q] : kv[q]; }
-            thr += kv[0]; if (thr < 0) thr = 0; if (thr > 90) thr = 90;   /* 0 (stopped: no music) to 90 mph (was 75: about 20 bpm more at the top) */
+            thr += kv[0]; if (thr < 0) thr = 0; if (thr > 82) thr = 82;   /* 0 (stopped: no music) to 82 mph (was 90: about 10 bpm less at the top; 75 before that) */
             djf += kv[1] * 8; if (djf < -127) djf = -127; if (djf > 127) djf = 127;
             if (djf > -8 && djf < 8) djf = 0;    /* (a notch in the middle: open) */
             echo += kv[2] * 8; if (echo < 0) echo = 0; if (echo > 255) echo = 255;

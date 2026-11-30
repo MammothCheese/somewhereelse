@@ -36,7 +36,7 @@ static uint32_t cm_mood;
 #endif
 #ifndef PAR_LEAD
 #define PAR_LEAD "vibes"                        /* PARALLAX's lead, and its level */
-#define PAR_LV 127
+#define PAR_LV 116
 #endif
 static const char *cm_lead_try;                 /* (the bench: another instrument on the lead, to compare) */
 
@@ -366,12 +366,12 @@ static const station_t STATIONS[17] = {
         {"saw_pad", 72, 64, 75, 60, 0, 0, 0}, {"arp_pluck", 54, 82, 35, 0, 70, 0, 0}, {"fat_saw_lead", 78, 58, 60, 55, 60, 0, 0}}, 5, 64, 84, PL_SYNTH, 6},
     {"frenchhouse", 2913445u, 21339u, 5, {{"909", 112, 64, 15, 0, 0, 0, 0}, {"house_bass", 98, 64, 0, 0, 0, 0, 0}, {"rhodes", 88, 56, 30, 0, 0, 0, 0},
         {"string_pad", 58, 70, 50, 50, 0, 0, 0}, {"brass", 111, 40, 40, 0, 60, 0, 0}}, 4, 67, 86, PL_HOUSE, 6},   /* (the brass up: the lead) */
-    {"trap", 2580480u, 18900u, 4, {{"kit808", 106, 64, 15, 0, 0, 0, 0}, {"808", 100, 64, 0, 0, 0, 0, 0}, {"deep_lead", 109, 64, 40, 0, 40, 0, 0},   /* (the lead deep: a bass lead, two octaves under the old bell) */
+    {"trap", 2580480u, 18900u, 4, {{"kit808", 106, 64, 15, 0, 0, 0, 0}, {"808", 100, 64, 0, 0, 0, 0, 0}, {"deep_lead", 100, 64, 40, 0, 40, 0, 0},   /* (the lead deep: a bass lead, two octaves under the old bell) */
         {"air", 48, 72, 90, 60, 0, 0, 0}}, 2, 55, 74, PL_TRAP, 6},
     {"americana", 4300800u, 31500u, 5, {{"brush", 80, 64, 50, 0, 0, 0, 0}, {"country_bass", 96, 64, 0, 0, 0, 0, 0}, {"fingerpick", 100, 46, 55, 0, 0, 5, 6},
         {"steel_swell", 63, 84, 90, 0, 50, 0, 0}, {"air", 40, 64, 90, 40, 0, 0, 0}}, 3, 66, 82, PL_AMER, 6},
     {"surf", 2315815u, 16962u, 5, {{"surfkit", 104, 64, 40, 0, 0, 0, 0}, {"pick_bass", 98, 64, 0, 0, 0, 0, 0}, {"surf_rhythm", 82, 30, 90, 0, 0, 0, 0},
-        {"surf_gtr", 67, 72, 100, 0, 30, 0, 0}, {"farfisa", 56, 96, 60, 0, 0, 0, 0}}, 3, 59, 79, PL_SURF, 6},
+        {"surf_gtr", 73, 72, 100, 0, 30, 0, 0}, {"farfisa", 56, 96, 60, 0, 0, 0, 0}}, 3, 59, 79, PL_SURF, 6},
     /* not a radio station: the slow ambient piece for nights (radio.py's ambient), the musical memory's "at night" */
     {"ambient", 6021120u, 44100u, 5, {{"warm_pad", 80, 64, 110, 80, 0, 0, 0}, {"air", 55, 80, 120, 90, 0, 0, 0}, {"drone", 70, 64, 60, 0, 0, 0, 0},
         {"glass", 58, 44, 110, 0, 90, 0, 0}, {"dream_lead", 50, 70, 120, 0, 60, 0, 0}}, 3, 64, 88, PL_NIGHT, 1},
