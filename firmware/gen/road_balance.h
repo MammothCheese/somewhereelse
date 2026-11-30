@@ -3,32 +3,32 @@
 #error road_balance.h: the number of places changed - run tools/run_odds.py --tune
 #endif
 static const uint16_t ROAD_BAL[NENV] = {   /* each place's weight at a fork */
-    100,   /* The Open Desert */
+    104,   /* The Open Desert */
     64,   /* The Great Plains */
-    40,   /* The Coast Road */
+    37,   /* The Coast Road */
     64,   /* The High Pass */
     64,   /* A Small Town */
     64,   /* Downtown */
-    256,   /* The Salt Flats */
-    284,   /* The Red Canyon */
+    274,   /* The Salt Flats */
+    315,   /* The Red Canyon */
     64,   /* The Still Lake */
-    56,   /* The Long Bridge */
+    57,   /* The Long Bridge */
     64,   /* The Edge of Town */
-    11,   /* The North Forest */
-    41,   /* The Grey Road */
-    99,   /* Underground */
-    23,   /* The Wind Farm */
-    159,   /* The Night Highway */
+    9,   /* The North Forest */
+    39,   /* The Gray Road */
+    104,   /* Underground */
+    21,   /* The Wind Farm */
+    169,   /* The Night Highway */
     64,   /* The Wheat Fields */
-    97,   /* The White Road */
-    168,   /* The Harbour */
+    103,   /* The White Road */
+    172,   /* The Harbor */
     64,   /* The Rocky Coast */
     64,   /* The Painted Desert */
-    16,   /* The Autumn Road */
+    14,   /* The Autumn Road */
     75,   /* The Lowlands */
     64,   /* The Redwoods */
-    280,   /* The Aurora Road */
-    44,   /* The Storm Plains */
-    36,   /* The Tulip Fields */
-    104,   /* The Refinery */
+    315,   /* The Aurora Road */
+    40,   /* The Storm Plains */
+    35,   /* The Tulip Fields */
+    106,   /* The Refinery */
 };

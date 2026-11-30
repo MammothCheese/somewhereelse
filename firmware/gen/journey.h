@@ -4,7 +4,7 @@
  * consecutive strings: first, count. bi/bn: each option's branch. mile: the card's, 0 for the journey's own. */
 typedef struct { uint8_t env, track; uint16_t title, mile, li; uint8_t ni; uint16_t oi; uint8_t no; uint16_t bi[4]; uint8_t bn[4]; } je_t;
 #define JE_N 28
-static const char *const JE_STR[226] = {
+static const char *const JE_STR[231] = {
     "You stop at a roadside store.",
     "A farmer asks where you're from.",
     "You tell him.",
@@ -13,14 +13,14 @@ static const char *const JE_STR[226] = {
     "Where are you heading, he asks.",
     "I don't know.",
     "Somewhere else.",
-    "You can stay here, he offers. I've got work to offer.",
+    "You could stay here, he says. There's always work on the farm.",
     "You decline.",
     "He gives you a feather.",
-    "May this fly you to where you need to be.",
+    "For the road, he says.",
     "Getting away from it all?",
     "I felt the need to see something new, you respond.",
     "He gives you a feather.",
-    "May this fly you to where you need to be.",
+    "For the road, he says.",
     "THE FARMER AND THE FEATHER",
     "You stay the night at an old motel.",
     "The kind that stays in business because there's nothing else around.",
@@ -34,31 +34,37 @@ static const char *const JE_STR[226] = {
     "They must have ordered millions of these in the sixties.",
     "Now they need to get rid of them before developers buy the place.",
     "THE OLD MOTEL",
+    "You drive through the ancient redwoods.",
     "You stop at the park's visitor center.",
     "The man on the desk asks if you've been here before.",
     "I've been here.",
     "It's my first time.",
-    "You think maybe, as a kid.",
-    "But you didn't notice the sky through the trees that time.",
+    "You think you might have, as a kid.",
+    "You remember the gift shop and the ice cream you had.",
+    "But somehow not the tallest trees you'd ever seen.",
+    "You spend a long time looking up.",
+    "And notice not just the trees, but also the sky beyond them.",
     "You pick up a piece of bark off the ground outside the entrance.",
     "You've read about them, but never managed to get here.",
     "It always seemed too hard, even though it was so close to home.",
+    "You've always been more interested in visiting places further away.",
+    "As though distance were a measure of how interesting somewhere could be.",
     "You pick up a piece of bark off the ground outside the entrance.",
-    "THE REDWOODS",
+    "THE TALLEST TREES",
     "You've never been this far above sea level.",
     "It's a bit difficult to breathe.",
     "Is it low oxygen or high anxiety?",
     "You're a long way from home, but no closer to finding out where you're going.",
-    "You stop for a rest, and spot a flower.",
+    "You stop for a rest and spot a flower.",
     "How could it grow up here?",
     "You suppose flowers are never anxious.",
     "THE HIGH ALTITUDE FLOWER",
-    "You'd never much liked the city.",
+    "You've never much liked the city.",
     "Dark, cold and loud.",
     "Bright, hot and quiet.",
     "Horns honking. People yelling. Shivering wind tunnels.",
     "An alley where you look over your shoulder, sweating.",
-    "Being by yourself with nobody around didn't bother you much.",
+    "Being by yourself with nobody around doesn't bother you much.",
     "But being alone surrounded by strangers?",
     "You feel like the world is swallowing you.",
     "Stay the night.",
@@ -77,7 +83,7 @@ static const char *const JE_STR[226] = {
     "There's nothing around.",
     "A completely flat horizon, the biggest sky you've seen.",
     "Endless wheat.",
-    "When you look at the window at home, you see 50 feet to the bus stop.",
+    "When you look out the window at home, you see 50 feet to the bus stop.",
     "But there's always something going on there.",
     "You pick a stalk of wheat.",
     "It doesn't change the view.",
@@ -94,8 +100,8 @@ static const char *const JE_STR[226] = {
     "THE RIPPLED REFLECTION",
     "You've heard this drive described as the most beautiful in the world.",
     "The sweeping coast, the views of an infinite sea.",
-    "It wasn't as if you'd set out to get here intentionally.",
-    "But your subconscious seemed to have led you here.",
+    "It's not as if you set out to get here.",
+    "But your subconscious seems to have led you here.",
     "You pull up to a beach. A surfer is getting ready to go out.",
     "Go up to him.",
     "Watch him surf.",
@@ -104,8 +110,8 @@ static const char *const JE_STR[226] = {
     "There aren't many waves, but he doesn't seem to mind.",
     "This place is special to him.",
     "Is there somewhere this special to you?",
-    "Where the whole point was just to be there.",
-    "And it didn't matter what you were doing.",
+    "Where the whole point is just to be there.",
+    "And it doesn't matter what you're doing.",
     "You pick up a shell from the sand.",
     "A tiny house for a tiny creature.",
     "Where should your home be?",
@@ -114,7 +120,7 @@ static const char *const JE_STR[226] = {
     "He looks completely at peace, bobbing up and down in the waves.",
     "He doesn't seem to need to catch one.",
     "Where could you find such peace?",
-    "Was it out on the road?",
+    "Is it out on the road?",
     "Or somewhere closer to home?",
     "You pick up a shell from the sand.",
     "A tiny house for a tiny creature.",
@@ -123,12 +129,12 @@ static const char *const JE_STR[226] = {
     "With an album's worth of ideas.",
     "THE SURFER",
     "You arrive at an overlook.",
-    "It was worth driving across the country just for this.",
+    "It's been worth driving across the country just for this.",
     "Strange structures that pull on your heart and mind.",
     "Sketch the scene.",
     "Write a poem.",
     "A photo couldn't do it justice, your sketch even less so.",
-    "But the sketch would help take you back to this moment more vividly.",
+    "But the sketch will take you back to this moment more vividly.",
     "A sign said not to take any loose rocks, so you buy a fake.",
     "It looks suspiciously real. You're sure it's from the ground.",
     "Wouldn't it be more effort to paint one?",
@@ -137,7 +143,7 @@ static const char *const JE_STR[226] = {
     "You have come a long way and you know what to do next.",
     "You hum a new tune.",
     "You try to capture the beauty, but run out of words.",
-    "Snippets would live on like a brain worm.",
+    "Snippets will get stuck in your head like an earworm.",
     "And make their way into the lyrics of a future album.",
     "A sign said not to take any loose rocks, so you buy a fake.",
     "It looks suspiciously real. You're sure it's from the ground.",
@@ -164,7 +170,7 @@ static const char *const JE_STR[226] = {
     "THE RED CANYON",
     "This bridge takes you somewhere.",
     "The metaphor is too obvious.",
-    "You keep the toll token, and feel the toll taken.",
+    "You keep the toll token and feel the toll taken.",
     "THE LONG BRIDGE",
     "You love pine trees.",
     "Pine-scented candles.",
@@ -176,7 +182,7 @@ static const char *const JE_STR[226] = {
     "The gutters are running like rivers.",
     "You pick up a paper boat that is floating by.",
     "It's made from yesterday's news.",
-    "THE GREY ROAD",
+    "THE GRAY ROAD",
     "The tunnel was one of the engineering feats of the decade.",
     "Cutting hours off the trip.",
     "But also cutting towns off the map.",
@@ -196,8 +202,8 @@ static const char *const JE_STR[226] = {
     "You once considered going around the world without flying.",
     "Working on container ships was part of the plan.",
     "You stopped when you learned about rogue waves.",
-    "THE HARBOUR",
-    "A memory unlocks of playing in fallen leaves as a child.",
+    "THE HARBOR",
+    "You remember playing in fallen leaves as a child.",
     "You were happy then. You haven't felt that way for a while.",
     "Were your parents happy too, watching you play?",
     "Or did they miss their own past lives?",
@@ -210,13 +216,13 @@ static const char *const JE_STR[226] = {
     "You strum a few chords in time with the croaks of frogs.",
     "You capture some fireflies in a jar, hoping they will light you on your way.",
     "THE LOWLANDS",
-    "You've tried to see the Aurora before.",
+    "You've tried to see the aurora before.",
     "The tour guide said the conditions were perfect.",
     "But there was nothing to be seen.",
     "You weren't even looking for it tonight.",
     "And there it is.",
     "THE AURORA ROAD",
-    "You drive towards the storm.",
+    "You drive toward the storm.",
     "Secretly hoping it gets worse.",
     "That night, the hotel gives you a flashlight in case the power goes out.",
     "THE STORM PLAINS",
@@ -225,42 +231,41 @@ static const char *const JE_STR[226] = {
     "Apart from tulip theft.",
     "THE TULIP FIELDS",
     "It feels like the future.",
-    "Even though we're trying to get rid of them.",
+    "Even though we're trying to move away from places like this.",
     "THE REFINERY",
-    "Surely nobody has taken a photograph of this place.",
-    "Other than for a property listing.",
+    "Surely nobody has taken a photograph of this place, except for a property listing.",
     "You snap a Polaroid to remember where you're coming from.",
     "THE EDGE OF TOWN",
 };
 static const je_t JE[JE_N] = {
     {ENV_PLAINS, 2, 16, 0, 0, 6, 6, 2, {8, 12, 0, 0}, {4, 4, 0, 0}},   /* The Great Plains */
     {ENV_TOWN, 2, 28, 0, 17, 11, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* A Small Town */
-    {ENV_REDWOODS, 2, 39, 0, 29, 2, 31, 2, {33, 36, 0, 0}, {3, 3, 0, 0}},   /* The Redwoods */
-    {ENV_MOUNTAINS, 5, 47, 0, 40, 7, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The High Pass */
-    {ENV_CITY, 5, 68, 0, 48, 8, 56, 2, {58, 63, 0, 0}, {5, 5, 0, 0}},   /* Downtown */
-    {ENV_WHEAT, 5, 77, 0, 69, 8, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Wheat Fields */
-    {ENV_LAKE, 8, 86, 0, 78, 8, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Still Lake */
-    {ENV_ROCKCOAST, 8, 116, 0, 87, 5, 92, 2, {94, 106, 0, 0}, {12, 10, 0, 0}},   /* The Rocky Coast */
-    {ENV_PAINTEDDESERT, 8, 141, 0, 117, 3, 120, 2, {122, 131, 0, 0}, {9, 10, 0, 0}},   /* The Painted Desert */
-    {ENV_DESERT, 0, 145, 0, 142, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Open Desert */
-    {ENV_COAST, 0, 116, 0, 146, 2, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Coast Road */
-    {ENV_SALTFLATS, 0, 151, 0, 148, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Salt Flats */
-    {ENV_CANYON, 0, 156, 0, 152, 4, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Red Canyon */
-    {ENV_BRIDGE, 0, 160, 0, 157, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Long Bridge */
-    {ENV_FOREST, 0, 167, 0, 161, 6, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The North Forest */
-    {ENV_RAIN, 0, 171, 0, 168, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Grey Road */
-    {ENV_TUNNEL, 0, 176, 0, 172, 4, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* Underground */
-    {ENV_WINDFARM, 0, 180, 0, 177, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Wind Farm */
-    {ENV_NIGHTHWY, 0, 183, 0, 181, 2, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Night Highway */
-    {ENV_SNOW, 0, 187, 0, 184, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The White Road */
-    {ENV_HARBOUR, 0, 191, 0, 188, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Harbour */
-    {ENV_AUTUMN, 0, 199, 0, 192, 7, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Autumn Road */
-    {ENV_LOWLANDS, 0, 204, 0, 200, 4, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Lowlands */
-    {ENV_AURORA, 0, 210, 0, 205, 5, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Aurora Road */
-    {ENV_STORM, 0, 214, 0, 211, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Storm Plains */
-    {ENV_TULIPS, 0, 218, 0, 215, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Tulip Fields */
-    {ENV_REFINERY, 0, 221, 0, 219, 2, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Refinery */
-    {ENV_SUBURBS, 1, 225, 0, 222, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Edge of Town */
+    {ENV_REDWOODS, 2, 45, 0, 29, 3, 32, 2, {34, 40, 0, 0}, {6, 5, 0, 0}},   /* The Redwoods */
+    {ENV_MOUNTAINS, 5, 53, 0, 46, 7, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The High Pass */
+    {ENV_CITY, 5, 74, 0, 54, 8, 62, 2, {64, 69, 0, 0}, {5, 5, 0, 0}},   /* Downtown */
+    {ENV_WHEAT, 5, 83, 0, 75, 8, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Wheat Fields */
+    {ENV_LAKE, 8, 92, 0, 84, 8, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Still Lake */
+    {ENV_ROCKCOAST, 8, 122, 0, 93, 5, 98, 2, {100, 112, 0, 0}, {12, 10, 0, 0}},   /* The Rocky Coast */
+    {ENV_PAINTEDDESERT, 8, 147, 0, 123, 3, 126, 2, {128, 137, 0, 0}, {9, 10, 0, 0}},   /* The Painted Desert */
+    {ENV_DESERT, 0, 151, 0, 148, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Open Desert */
+    {ENV_COAST, 0, 122, 0, 152, 2, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Coast Road */
+    {ENV_SALTFLATS, 0, 157, 0, 154, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Salt Flats */
+    {ENV_CANYON, 0, 162, 0, 158, 4, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Red Canyon */
+    {ENV_BRIDGE, 0, 166, 0, 163, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Long Bridge */
+    {ENV_FOREST, 0, 173, 0, 167, 6, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The North Forest */
+    {ENV_RAIN, 0, 177, 0, 174, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Gray Road */
+    {ENV_TUNNEL, 0, 182, 0, 178, 4, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* Underground */
+    {ENV_WINDFARM, 0, 186, 0, 183, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Wind Farm */
+    {ENV_NIGHTHWY, 0, 189, 0, 187, 2, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Night Highway */
+    {ENV_SNOW, 0, 193, 0, 190, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The White Road */
+    {ENV_HARBOUR, 0, 197, 0, 194, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Harbor */
+    {ENV_AUTUMN, 0, 205, 0, 198, 7, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Autumn Road */
+    {ENV_LOWLANDS, 0, 210, 0, 206, 4, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Lowlands */
+    {ENV_AURORA, 0, 216, 0, 211, 5, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Aurora Road */
+    {ENV_STORM, 0, 220, 0, 217, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Storm Plains */
+    {ENV_TULIPS, 0, 224, 0, 221, 3, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Tulip Fields */
+    {ENV_REFINERY, 0, 227, 0, 225, 2, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Refinery */
+    {ENV_SUBURBS, 1, 230, 0, 228, 2, 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}},   /* The Edge of Town */
 };
 static const char *const KS_NAME[NENV] = {   /* each place's keepsake, as the story manager names it */
     "Stone",   /* The Open Desert */
@@ -275,19 +280,19 @@ static const char *const KS_NAME[NENV] = {   /* each place's keepsake, as the st
     "Token",   /* The Long Bridge */
     "Polaroid",   /* The Edge of Town */
     "Pine cone",   /* The North Forest */
-    "Paper boat",   /* The Grey Road */
+    "Paper boat",   /* The Gray Road */
     "Lighter",   /* Underground */
     "Pinwheel",   /* The Wind Farm */
-    "Coffee",   /* The Night Highway */
+    "Coffee cup",   /* The Night Highway */
     "Wheat",   /* The Wheat Fields */
     "Snow globe",   /* The White Road */
-    "Sailor's hat",   /* The Harbour */
+    "Sailor's hat",   /* The Harbor */
     "Shell",   /* The Rocky Coast */
     "Petrified wood",   /* The Painted Desert */
     "Acorn",   /* The Autumn Road */
     "Firefly jar",   /* The Lowlands */
     "Redwood bark",   /* The Redwoods */
-    "Woollen mitten",   /* The Aurora Road */
+    "Woolen mitten",   /* The Aurora Road */
     "Flashlight",   /* The Storm Plains */
     "Tulip",   /* The Tulip Fields */
     "Hard hat",   /* The Refinery */

@@ -68,6 +68,9 @@ static volatile int32_t au_gain = 256;          /* the radio's level (lower whil
 static uint32_t tape_on, tape_drive;            /* FOUR TRACK up (fourtrack.c); its tape out on the road */
 static uint32_t tp_mute_mask(void);
 static void tp_btn_leds(void);
+static void cv_tmix(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c, int32_t a);
+static uint32_t title_pop, title_pop_sel;       /* STORY, with a journey saved: CONTINUE or NEW STORY */
+static void title_pop_draw(uint32_t y0, int32_t ox);
 static void tp_dash(int32_t oy);
 static volatile int32_t au_lvl = 256;           /* the piece's own level, so the stations sound equally loud (CM_LVL) */
 static inline int32_t au_knee(int32_t v)         /* a soft ceiling: above 24576 a quarter as steep (a raised station's peaks) */
@@ -922,9 +925,35 @@ static int32_t clunk_s(uint32_t t, uint32_t rnd)   /* eject, a moment, the tape 
     }
     return s;
 }
+static volatile uint32_t thun_wait, thun_pk;    /* the storm's thunder: samples until it comes (set by the strike), how loud */
+static int32_t thun_env, thun_lp1, thun_lp2, thun_b1, thun_b2, thun_crk, thun_r = 24576, thun_rt = 24576;
+static uint32_t thun_on, thun_att, thun_n;
 static void amb_render(int32_t *out, uint32_t n)   /* (from app_audio) */
 {
     uint32_t i, a = amb;
+    if (thun_on || thun_wait) for (i = 0; i < n; i++) {   /* the thunder: a crack, then a roll some way off, after the flash */
+        int32_t r, s, body;
+        if (thun_wait && --thun_wait == 0u) { thun_on = 1; thun_att = 1; thun_crk = (int32_t)thun_pk; }   /* (the next one: in on top of
+                                                 * whatever's still rolling - the one before keeps fading meanwhile, never cut) */
+        if (!thun_on) continue;
+        amb_rnd ^= amb_rnd << 13; amb_rnd ^= amb_rnd >> 17; amb_rnd ^= amb_rnd << 5;
+        r = (int32_t)(amb_rnd >> 16) - 32768;
+        thun_lp1 += (r - thun_lp1) >> 6; thun_lp2 += (thun_lp1 - thun_lp2) >> 6;   /* the deep roll (~110 Hz) */
+        thun_b1 += (r - thun_b1) >> 4; thun_b2 += (thun_b1 - thun_b2) >> 4;         /* its body (~440 Hz): what a small speaker can play,
+                                                 * and what the bass doesn't cover */
+        if (thun_att) { thun_env += ((int32_t)thun_pk - thun_env) >> 11; if (thun_env >= (int32_t)thun_pk * 15 / 16) thun_att = 0; }   /* (in over ~0.15 s) */
+        else { thun_env -= (thun_env >> 15) + 1; if (thun_env <= 0) { thun_env = 0; thun_on = 0; } }   /* (out over ~3 s) */
+        if (!(thun_n++ & 4095u)) thun_rt = 12000 + (int32_t)((amb_rnd >> 9) % 20000u);   /* (it rolls: louder, softer) */
+        thun_r += (thun_rt - thun_r) >> 10;
+        body = thun_lp2 + thun_b2 * 3 / 4;
+        s = (int32_t)(((int64_t)body * thun_env) >> 13);
+        s = (int32_t)(((int64_t)s * thun_r) >> 15);
+        if (thun_crk > 0) {                     /* the crack: the noise above the body, bright for a moment (~0.1 s) */
+            s += (int32_t)(((int64_t)((r - thun_b1) >> 2) * thun_crk) >> 15);
+            thun_crk -= (thun_crk >> 11) + 1;
+        }
+        out[2 * i] += s; out[2 * i + 1] += s;
+    }
     if (clunk_on) for (i = 0; i < n; i++) {
         int32_t c;
         amb_rnd ^= amb_rnd << 13; amb_rnd ^= amb_rnd >> 17; amb_rnd ^= amb_rnd << 5;
@@ -936,12 +965,9 @@ static void amb_render(int32_t *out, uint32_t n)   /* (from app_audio) */
     for (i = 0; i < n; i++) {
         int32_t s = 0;
         amb_rnd ^= amb_rnd << 13; amb_rnd ^= amb_rnd >> 17; amb_rnd ^= amb_rnd << 5;
-        if (a == AMB_RAIN) {                    /* rain on the roof: soft hiss, and now and then a heavier drop */
+        if (a == AMB_RAIN) {                    /* rain on the roof: a soft hiss (no drops: they came out as crackle) */
             amb_lp += (((int32_t)(amb_rnd >> 16) - 32768) - amb_lp) >> 2;
             s = (((int32_t)(amb_rnd >> 16) - 32768) - amb_lp) >> 6;
-            if ((amb_rnd & 0x3FFFu) == 7u) amb_env = 9000;
-            s += (int32_t)(((int64_t)sine(amb_p1 += 140000000u) * amb_env) >> 15);
-            amb_env -= amb_env >> 7;
         } else if (a == AMB_HUM) {              /* a payphone's electrical hum: 60 Hz and its buzz */
             amb_p1 += 5843495u; amb_p2 += 17530485u;
             s = (sine(amb_p1) >> 4) + (sine(amb_p2) >> 6) + (sine(amb_p1 * 2u) > 20000 ? 260 : -260);
@@ -1302,6 +1328,7 @@ static void lightning_rects(void)
     if (!was_storm) { was_storm = 1; ltn_next = fm1_ms + 800u + hash2(fm1_ms, 5u) % 1000u; ltn_t0 = 0; e = 9999u; }   /* (arriving: the first soon after) */
     if (fm1_ms >= ltn_next) {                   /* the next strike: somewhere along the horizon, 1.5-4.5 s on */
         ltn_t0 = fm1_ms; ltn_h = hash2(fm1_ms, 0x1717u); ltn_x = 30u + ltn_h % 180u;
+        if (!thun_wait) { thun_pk = 8000u + (ltn_h >> 4) % 10000u; thun_wait = 44100u * (300u + (ltn_h >> 12) % 1100u) / 1000u; }   /* (its thunder, 0.3-1.4 s on) */
         ltn_next = fm1_ms + 1500u + (ltn_h >> 8) % 3000u; e = 0;
     }
     if (!(e < 120u || (e > 190u && e < 320u) || (e > 400u && e < 450u))) return;   /* (on, off, on, off, a last flicker) */
@@ -1662,18 +1689,19 @@ static uint16_t hud_ink = RGB(250, 238, 210);    /* the top line's colour (on th
 static uint32_t hud_foot;                       /* (the title: the menu goes at the foot) */
 static const char *hud_opt[5];
 static uint32_t hud_nopt, hud_sel;
-static void hud_draw(int32_t x_off)
+static void hud_draw(int32_t x_off, uint32_t y0)
 {
-    if (hud_foot) {                             /* the title's menu: the one chosen lit, a cream box, the sea's colour in it */
-        int32_t w[5], tot = 0, gap, x = 10, i;
-        for (i = 0; i < (int32_t)hud_nopt; i++) { w[i] = (int32_t)text_w(&FONT_S, hud_opt[i]); tot += w[i]; }
+    if (hud_foot) {                             /* the title's menu: the one chosen lit, a cream box, the sea's colour in it - in the bold
+                                                 * condensed face (was the small one: hard to read), over the two strips at the foot */
+        int32_t w[5], tot = 0, gap, x = 10, i, oy = (int32_t)HUD_TITLE_Y0 - (int32_t)y0;
+        for (i = 0; i < (int32_t)hud_nopt; i++) { w[i] = (int32_t)text_w(&FONT_Q, hud_opt[i]); tot += w[i]; }
         gap = hud_nopt > 1u ? (226 - 10 - tot) / (int32_t)(hud_nopt - 1u) : 0;
-        if (gap > 22) gap = 22;
+        if (gap > 24) gap = 24;
         for (i = 0; i < (int32_t)hud_nopt; i++) {
             if ((uint32_t)i == hud_sel) {
-                cv_rect(x - 4 - x_off, 0, w[i] + 8, 19, RGB(240, 228, 204));
-                cv_text(x - x_off, 4, &FONT_S, hud_opt[i], RGB(30, 84, 92));
-            } else cv_text(x - x_off, 4, &FONT_S, hud_opt[i], RGB(150, 196, 196));
+                cv_rect(x - 5 - x_off, 2 + oy, w[i] + 10, 25, RGB(240, 228, 204));
+                cv_tmix(x - x_off, 4 + oy, &FONT_Q, hud_opt[i], RGB(30, 84, 92), 256);
+            } else cv_tmix(x - x_off, 4 + oy, &FONT_Q, hud_opt[i], RGB(170, 210, 208), 256);
             x += w[i] + gap;
         }
         return;
@@ -2325,7 +2353,7 @@ static uint32_t draw_frame(void)                /* returns the pixels sent */
         {
             uint8_t col[30];
             int32_t c, run0, nruns = 0, rx0[8], rx1[8];
-            uint32_t all = full_redraw || (y0 == (gmode == G_TITLE ? HUD_TITLE_Y0 : 0u) && hud_dirty) || (sky_moved && bg_live && (int32_t)y0 + (int32_t)view_dy <= HZ);
+            uint32_t all = full_redraw || ((gmode == G_TITLE ? y0 == HUD_TITLE_Y0 || y0 == HUD_TITLE_Y0 + 20u : y0 == 0u) && hud_dirty) || (sky_moved && bg_live && (int32_t)y0 + (int32_t)view_dy <= HZ);
             memset(col, 0, sizeof col);
 #define COLS(a, b) do { int32_t a_ = (a) < 0 ? 0 : (a), b_ = (b) > 239 ? 239 : (b), q_; for (q_ = a_ >> 3; q_ <= b_ >> 3 && a_ <= b_; q_++) col[q_] = 1; } while (0)
             if (!all && crv_moved && bg_live && yb + (int32_t)view_dy > HZ) {   /* the bend eased: only rows whose shift moved */
@@ -2433,7 +2461,7 @@ static uint32_t draw_frame(void)                /* returns the pixels sent */
                 }
             }
         }
-        if (y0 == (gmode == G_TITLE ? HUD_TITLE_Y0 : 0u) && hud_on) hud_draw(x0);
+        if ((gmode == G_TITLE ? y0 == HUD_TITLE_Y0 || y0 == HUD_TITLE_Y0 + 20u : y0 == 0u) && hud_on) hud_draw(x0, y0);
         if (cab_on) keep_draw(y0, -x0);         /* (their tops, over the glass) */
         zone_strip(y0, x0);
         scr_dim_strip();
@@ -2443,6 +2471,7 @@ static uint32_t draw_frame(void)                /* returns the pixels sent */
         else if (gcard_on) gcard_draw(y0, -x0);
         else if (pol_on) pol_draw(y0, -x0);
         else if (tape_on) tape_draw(y0, -x0);
+        else if (title_pop && gmode == G_TITLE) title_pop_draw(y0, -x0);
         else if (shelf_on && trink_on) trink_draw(y0, -x0);
         else if (shelf_on) shelf_draw(y0, -x0);
         if (keep_view) keep_view_draw(y0, -x0);
@@ -2513,7 +2542,7 @@ static uint32_t heard_ticks[NSTATIONS], heard_notes[NSTATIONS], heard_last, hear
 static tape_t album[RUN_LEN];
 static uint32_t album_n, album_i, finale_sea;
 static const char *const ROAD_NAME[NENV] = {"Desert", "Plains", "Coast", "Mountains", "Town", "City", "Salt flats", "Canyon", "Lake",
-    "Bridge", "Suburbs", "Forest", "Rain", "Tunnel", "Wind farm", "Night highway", "Wheat fields", "Snow", "Harbour", "Rocky coast",
+    "Bridge", "Suburbs", "Forest", "Rain", "Tunnel", "Wind farm", "Night highway", "Wheat fields", "Snow", "Harbor", "Rocky coast",
     "Painted desert", "Autumn road", "Lowlands", "Redwoods", "Aurora road", "Storm plains", "Tulip fields", "Refinery"};
 #define RB(e) (1u << (e))
 static const uint32_t ROAD_NEAR[NENV] = {       /* where each road naturally leads */
@@ -3275,7 +3304,7 @@ static void cover_draw(uint32_t y0, int32_t ox)   /* the cover, into this strip 
             cv_rect(16 + ox, 64 + oy, 208, 100, PAN);
             cv_rect(16 + ox, 64 + oy, 208, 1, AMB);
             cv_tmix(26 + ox, 72 + oy, &FONT_T, "Make the cover yours", TX, 256);
-            cv_tmix(26 + ox, 98 + oy, &FONT_S, "K1 COLOUR", TX, 256); cv_tmix(124 + ox, 98 + oy, &FONT_S, "K2 LIGHT", TX, 256);
+            cv_tmix(26 + ox, 98 + oy, &FONT_S, "K1 COLOR", TX, 256); cv_tmix(124 + ox, 98 + oy, &FONT_S, "K2 LIGHT", TX, 256);
             cv_tmix(26 + ox, 114 + oy, &FONT_S, "K3 AGE", TX, 256); cv_tmix(124 + ox, 114 + oy, &FONT_S, "K4 SLEEVE", TX, 256);
             cv_tmix(26 + ox, 140 + oy, &FONT_S, "PLAY: SAVE TO YOUR SHELF", AMB, 256);
         } else if (cov_tip == 2u && !(cv_lbl_t && fm1_ms - cv_lbl_t < 1600u) && y0 < 24u) {   /* (editing: the way out, small) */
@@ -3285,7 +3314,7 @@ static void cover_draw(uint32_t y0, int32_t ox)   /* the cover, into this strip 
     if (cv_lbl_t && fm1_ms - cv_lbl_t < 1600u && y0 < 24u) {   /* a knob turned: what it is now */
         char t[32], *q = t;
         int32_t v = cv_lbl_k == 0u ? cv_sat : cv_lbl_k == 1u ? cv_warm : cv_age, j;
-        static const char *const KN[4] = {"COLOUR", "LIGHT", "AGE", "SLEEVE"};
+        static const char *const KN[4] = {"COLOR", "LIGHT", "AGE", "SLEEVE"};
         cv_rect(6 + ox, 4 + oy, 160, 15, RGB(14, 14, 22));
         cv_tmix(10 + ox, 7 + oy, &FONT_S, KN[cv_lbl_k & 3u], RGB(236, 228, 214), 256);
         if (cv_lbl_k == 3u) { q = put_u(t, (uint32_t)cv_sleeve + 1u); q = put_s(q, " "); put_s(q, SLV_NAME[k]); cv_tmix(76 + ox, 7 + oy, &FONT_S, t, RGB(214, 170, 90), 256); }
@@ -3507,12 +3536,27 @@ static void shelf_draw(uint32_t y0, int32_t ox)  /* the shelf: the covers; the o
 }
 #include "fourtrack.c"
 
+static void title_pop_draw(uint32_t y0, int32_t ox)
+{
+    static const char *const O[2] = {"CONTINUE", "NEW STORY"};
+    int32_t oy = -(int32_t)y0, k;
+    const uint16_t SEA = RGB(30, 84, 92), CREAM = RGB(240, 228, 204);
+    if (y0 + 20u <= 72u || y0 >= 172u) return;
+    cv_rect(48 + ox, 74 + oy, 144, 96, CREAM);
+    cv_rect(50 + ox, 76 + oy, 140, 92, SEA);
+    cv_tmix(120 - (int32_t)text_w(&FONT_T, "Your journey") / 2 + ox, 82 + oy, &FONT_T, "Your journey", RGB(150, 196, 196), 256);
+    for (k = 0; k < 2; k++) {
+        int32_t w = (int32_t)text_w(&FONT_Q, O[k]), x = 120 - w / 2, y = 106 + k * 28;
+        if ((uint32_t)k == title_pop_sel) { cv_rect(x - 6 + ox, y - 2 + oy, w + 12, 24, CREAM); cv_tmix(x + ox, y + oy, &FONT_Q, O[k], SEA, 256); }
+        else cv_tmix(x + ox, y + oy, &FONT_Q, O[k], CREAM, 256);
+    }
+}
+
 static uint32_t title_opts(uint8_t *ids)        /* the title's options: CONT. (a run saved), STORY, DRIVE, SHELF (always: the trinkets
                                                  * are there from the start, the albums as runs are kept), TAPE (FOUR TRACK) */
 {
     uint32_t n = 0;
-    if (saved_place) ids[n++] = 0;
-    ids[n++] = 1; ids[n++] = 2;
+    ids[n++] = 1; ids[n++] = 2;                 /* (a journey to go back to: STORY asks - continue, or a new one) */
     ids[n++] = 3; ids[n++] = 4;
     return n;
 }
@@ -3898,7 +3942,7 @@ static uint16_t fk_grey(uint16_t c)             /* the road not (yet) taken */
  * cream; the other in grey, and when a road is taken, fading away. */
 static const char *const ROAD_NICE[NENV] = {"The Open Desert", "The Great Plains", "The Coast Road", "The High Pass", "A Small Town",
     "Downtown", "The Salt Flats", "The Red Canyon", "The Still Lake", "The Long Bridge", "The Edge of Town", "The North Forest",
-    "The Grey Road", "Underground", "The Wind Farm", "The Night Highway", "The Wheat Fields", "The White Road", "The Harbour",
+    "The Gray Road", "Underground", "The Wind Farm", "The Night Highway", "The Wheat Fields", "The White Road", "The Harbor",
     "The Rocky Coast", "The Painted Desert", "The Autumn Road", "The Lowlands", "The Redwoods", "The Aurora Road", "The Storm Plains",
     "The Tulip Fields", "The Refinery"};
 static const uint16_t FK_BAND[NENV] = {RGB(120, 40, 30), RGB(60, 80, 40), RGB(20, 60, 90), RGB(30, 40, 70), RGB(90, 50, 40), RGB(14, 14, 40),
@@ -4786,10 +4830,21 @@ static void app_main(void)
             if (b & (1u << BTN_OCT_UP)) e++;
             if (b & (1u << BTN_OCT_DOWN)) e--;
             if (title_sel >= n) title_sel = 0;
+            if (title_pop) {                     /* CONTINUE or NEW STORY: SELECT (or OCT) to move, PLAY to go, HOME or EDIT back */
+                if (e) { title_pop_sel ^= 1u; full_redraw = 1; }
+                if (b & ((1u << BTN_HOME) | (1u << BTN_EDIT))) { title_pop = 0; full_redraw = 1; }
+                else if ((b & (1u << BTN_PLAY)) || keys_any) {
+                    title_pop = 0; full_redraw = 1;
+                    if (title_pop_sel == 0u) { run_continue(); fade_to(A_FORK); }
+                    else { run_new(); fade_to(A_SLEEVE); }
+                }
+                b = 0; e = 0; keys_any = 0;
+            }
             if (e) { title_sel = (title_sel + n + (uint32_t)(e > 0 ? 1 : (int32_t)n - 1)) % n; }
+            e = 0;
             if ((b & (1u << BTN_PLAY)) || keys_any) {
                 o = ids[title_sel];
-                if (o == 0u) { run_continue(); fade_to(A_FORK); }
+                if (o == 1u && saved_place) { title_pop = 1; title_pop_sel = 0; full_redraw = 1; }   /* STORY: go back to the journey, or start again */
                 else if (o == 1u) { run_new(); fade_to(A_SLEEVE); }   /* Side A, then the intro */
                 else if (o == 2u) { run_salt = fm1_ms * 2654435761u; run_env = ENV_SUBURBS; fade_to(A_FREE); }
                 else if (o == 3u) { shelf_on = 1; shelf_cov = 0; shelf_sel = 0; full_redraw = 1; }   /* the shelf */
@@ -4871,6 +4926,7 @@ static void app_main(void)
             if (!band_on) {
                 if (b & (1u << BTN_OCT_UP)) e++;
                 if (b & (1u << BTN_OCT_DOWN)) e--;
+                if (e && tape_drive) { tp_switch(e); dash_dirty = 1; full_redraw = 1; e = 0; }   /* (FOUR TRACK's tape: SELECT, the next tape) */
                 if (e && !tape_drive) {         /* the next station found (a story run's dial grows as you go) */
                     int32_t st = (int32_t)station, n = e < 0 ? -e : e, d = e < 0 ? -1 : 1, guard;
                     while (n--) for (guard = 0; guard < (int32_t)NSTATIONS; guard++) {

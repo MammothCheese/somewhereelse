@@ -15,13 +15,13 @@ static const uint8_t ROAD_ALLOW[NENV] = {   /* bits: road 1 .. road 8 */
     0x6C,   /* The Long Bridge: road 3, 4, 6, 7 */
     0x01,   /* The Edge of Town: road 1 */
     0x6C,   /* The North Forest: road 3, 4, 6, 7 */
-    0x2C,   /* The Grey Road: road 3, 4, 6 */
+    0x2C,   /* The Gray Road: road 3, 4, 6 */
     0x6C,   /* Underground: road 3, 4, 6, 7 */
     0x6C,   /* The Wind Farm: road 3, 4, 6, 7 */
     0x6C,   /* The Night Highway: road 3, 4, 6, 7 */
     0x10,   /* The Wheat Fields: road 5 */
     0x68,   /* The White Road: road 4, 6, 7 */
-    0x0C,   /* The Harbour: road 3, 4 */
+    0x0C,   /* The Harbor: road 3, 4 */
     0x80,   /* The Rocky Coast: road 8 */
     0x80,   /* The Painted Desert: road 8 */
     0x6C,   /* The Autumn Road: road 3, 4, 6, 7 */
@@ -45,13 +45,13 @@ static const uint8_t ROAD_MAXV[NENV] = {   /* each place once a journey */
     1,   /* The Long Bridge */
     1,   /* The Edge of Town */
     1,   /* The North Forest */
-    1,   /* The Grey Road */
+    1,   /* The Gray Road */
     1,   /* Underground */
     1,   /* The Wind Farm */
     1,   /* The Night Highway */
     1,   /* The Wheat Fields */
     1,   /* The White Road */
-    1,   /* The Harbour */
+    1,   /* The Harbor */
     1,   /* The Rocky Coast */
     1,   /* The Painted Desert */
     1,   /* The Autumn Road */

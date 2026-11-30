@@ -19,6 +19,7 @@
 enum { TT_MEL, TT_BASS, TT_CHORD, TT_DRUM };
 static const char *const TT_NAME[4] = {"MELODY", "BASS", "CHORDS", "DRUMS"};
 static const uint8_t TP_MUTE_BTN[4] = {BTN_ENV, BTN_LFO, BTN_ARP, BTN_SEQ};   /* the mutes: melody, bass, chords, drums */
+static const uint8_t TP_DRUM[4] = {36, 38, 42, 39};   /* the drum machine's rows: kick, snare, hat, clap */
 /* each station's track (in its composer piece) for the melody, the bass, the chords, the drums */
 static const uint8_t TP_TRK[NSTATIONS][4] = {
     {5, 2, 3, 0},   /* AFTERGLOW: the saw lead, the saw bass, the saw pad, the Linn */
@@ -57,6 +58,9 @@ static uint32_t tp_index, tp_pos = 3u, tp_lock = 1u, tp_glow;   /* which tape; w
 static uint32_t tp_mute, tp_paused, tp_fxalt, tp_menu, tp_menu_sel, tp_msg_t;   /* the mutes (bits); paused; KNOB3/4's other jobs; HOME's menu */
 static char tp_msg[24];                         /* (a knob's word, at the foot, a moment) */
 static int32_t tp_wob;                          /* tape wobble (KNOB4's other job) */
+static uint32_t tp_rec, tp_rec_trk, tp_rec_last;  /* REC: 0 off, 1 armed (from the top of the loop), 2 recording a pass; its track */
+static uint32_t tp_rec_t0[27], tp_rec_held;     /* (each key's start, ticks into the loop; the keys down while recording) */
+static uint8_t tp_rec_p[27];
 static uint32_t tape_view, tape_sel, tape_back, tp_dirty, tp_cur;   /* (tape_on, tape_drive: up by au_gain) */
 static uint32_t tp_cursor, tp_len = 2, tp_bar, tp_row, tp_added, tp_held, tp_led;
 static int32_t tp_oct;
@@ -200,7 +204,7 @@ static void tp_build(uint32_t k)
         }
     }
     d->name = d->style = STATIONS[tp_piece(0) % NCM].style;
-    d->spb = spb; d->spt_q16 = spb * 65536u / (uint32_t)CM_PPQ;
+    d->spb = spb; d->spt_q16 = spb * 4096u / 30u;   /* (65536 / 480 = 4096 / 30: no overflow even at 40 bpm) */
     d->end_tick = TP_STEPS * TP_STEP; d->ntr = 5; d->tracks = tp_tracks; d->nev = n; d->ev = ev;
     for (i = 0; i < 4u; i++) {                  /* the bars: the tape's chords, for the keys */
         tp_bars[i].tick = i * B4; tp_bars[i].key = tape.key; tp_bars[i].scale = A->sc;
@@ -254,7 +258,7 @@ static void tape_close(void)                    /* back to the title: kept, and 
 {
     tp_leds(0); tp_glow_set(0);
     tape_save();
-    tape_on = 0; tape_drive = 0; tape_view = 0; tp_mute = 0; tp_paused = 0; tp_menu = 0; eng_wow = 0;
+    tape_on = 0; tape_drive = 0; tape_view = 0; tp_mute = 0; tp_paused = 0; tp_menu = 0; eng_wow = 0; tp_rec = 0;
     eng_loop = 0; eng_trk_off = 0; eng_rate = 65536;
     play_song(ST_CM(station), PH_NONE);
     full_redraw = 1;
@@ -293,8 +297,7 @@ static void tp_rekey(uint32_t key, uint32_t arc)   /* KEY, MODE: the generated p
     tp_dirty |= 0x1Fu;
 }
 
-/* ---- the drum machine's rows */
-static const uint8_t TP_DRUM[4] = {36, 38, 42, 39};
+/* ---- the drum machine's rows (TP_DRUM: up with the data) */
 static const char *const TP_DRUM_NAME[4] = {"KICK", "SNARE", "HAT", "CLAP"};
 static uint32_t tp_drum_row(uint32_t p) { return p == 35u || p == 36u ? 0u : p == 38u || p == 40u || p == 37u ? 1u : p == 42u || p == 44u || p == 46u ? 2u : 3u; }
 static int tp_black(uint32_t k) { uint32_t n = (k + 5u) % 12u; return n == 1u || n == 3u || n == 6u || n == 8u || n == 10u; }
@@ -372,6 +375,81 @@ static void tp_take(uint32_t t)                 /* an edit to the generated part
     for (i = 0; i < n; i++) tape.usr[t][s][i] = tape.gen[t][i];
     tape.nu[t][s] = (uint8_t)n; tape.slot[t] = (uint8_t)(s + 1u);
 }
+static int32_t tp_center(uint32_t t);
+static int32_t tp_white_index(uint32_t k);
+static int tp_black(uint32_t k);
+static int32_t tp_snap(int32_t p);
+#define TP_LOOP (TP_STEPS * TP_STEP)
+static uint32_t tp_loop_tick(void) { return eng_tick % TP_LOOP; }
+static void tp_rec_note(uint32_t q, uint32_t end)   /* a key let go while recording: its note, onto the sixteenths */
+{
+    uint32_t t = tp_rec_trk, t0 = tp_rec_t0[q], s, len;
+    if (end < t0) end += TP_LOOP;
+    s = ((t0 + TP_STEP / 2u) / TP_STEP) % TP_STEPS;
+    len = (end - t0 + TP_STEP / 2u) / TP_STEP;
+    if (len < 1u || tp_is_kit(t)) len = 1u;
+    tp_add(t, s, len, tp_rec_p[q], tp_is_kit(t) ? 104u : 96u);
+}
+static void tp_rec_stop(void)
+{
+    uint32_t q, now = tp_loop_tick();
+    if (tp_rec == 2u) for (q = 0; q < 27u; q++) if ((tp_rec_held >> q) & 1u) tp_rec_note(q, now);
+    for (q = 0; q < 27u; q++) if ((tp_rec_held >> q) & 1u) eng_live((int)tp_rec_trk, tp_rec_p[q], 0);
+    if (tp_rec == 2u) tp_dirty |= 1u << tp_rec_trk;
+    tp_rec = 0; tp_rec_held = 0;
+    full_redraw = 1;
+}
+static void tp_say(const char *s);
+static void tp_rec_arm(uint32_t t)              /* REC: onto the loop the track plays - or, generated, the first empty loop (none: A) */
+{
+    uint32_t s;
+    char w[20], *q;
+    if (!tape.slot[t]) {
+        for (s = 0; s < 4u; s++) if (!tape.nu[t][s]) break;
+        tape.slot[t] = (uint8_t)(s < 4u ? s + 1u : 1u);
+        tp_dirty |= 1u << t;
+    }
+    tp_rec = 1; tp_rec_trk = t; tp_rec_last = tp_loop_tick(); tp_rec_held = 0;
+    sg.oct = fdiv(tp_center(t) - 66 + 6, 12);  /* (the keys where the track sits; in a track, its own octave) */
+    q = put_s(w, "REC ARMED  "); *q++ = (char)('A' + tape.slot[t] - 1u); *q = 0;
+    tp_say(w);
+}
+static uint32_t tp_rec_pitch(uint32_t q)        /* the note key q records: a drum (the white keys and the black ones each kick, snare, hat, clap), or a pitch */
+{
+    if (tp_is_kit(tp_rec_trk)) {
+        int32_t w = tp_white_index(q);
+        uint32_t i, bi = 0;
+        if (w >= 0) return TP_DRUM[(uint32_t)w % 4u];
+        for (i = 0; i < q; i++) if (tp_black(i)) bi++;
+        return TP_DRUM[bi % 4u];
+    }
+    {   int32_t p = KEY_LO + (int32_t)q + 12 * (tape_view ? tp_oct : sg.oct);
+        if (tp_lock) p = tp_snap(p);
+        return (uint32_t)(p < 0 ? 0 : p > 127 ? 127 : p);
+    }
+}
+static void tp_pause(uint32_t on);
+static void tp_rec_button(uint32_t t)           /* REC, on every screen: armed, or (armed or recording) stopped - it never clears anything */
+{
+    if (tp_rec) { tp_rec_stop(); tp_say("REC STOPPED"); }
+    else { tp_rec_arm(t); if (tp_paused) tp_pause(0); }
+}
+static void tp_rec_keys(uint32_t pressed)       /* the keys while REC is on: they play the recording track, and from the top they're kept */
+{
+    uint32_t q, now = tp_loop_tick();
+    for (q = 0; q < 27u; q++) {
+        if (((tp_rec_held & ~fm1_in.notes) >> q) & 1u) {
+            eng_live((int)tp_rec_trk, tp_rec_p[q], 0);
+            if (tp_rec == 2u) tp_rec_note(q, now);
+            tp_rec_held &= ~(1u << q);
+        }
+        if ((pressed >> q) & 1u) {
+            tp_rec_p[q] = (uint8_t)tp_rec_pitch(q); tp_rec_t0[q] = now; tp_rec_held |= 1u << q;
+            eng_live((int)tp_rec_trk, tp_rec_p[q], tp_is_kit(tp_rec_trk) ? 104 : 96);
+            if (tp_is_kit(tp_rec_trk)) eng_live((int)tp_rec_trk, tp_rec_p[q], 0);
+        }
+    }
+}
 static void tp_pause(uint32_t on)
 {
     tp_paused = on;
@@ -418,9 +496,32 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
     int32_t a = tape_alg;
     was = fm1_in.notes;
     tape_alg = 0;
+    if (tape_pre && tape_view) {                /* PRESETS, in a track: the note's length; the drums: this bar copied onto the next (or the one before) */
+        uint32_t t1 = tape_sel % 4u;
+        if (tp_is_kit(t1)) {
+            uint32_t nb = (tp_bar + (tape_pre > 0 ? 1u : 3u)) % 4u, i, n;
+            int32_t j;
+            char w[16], *qq;
+            tp_take(t1);
+            for (j = (int32_t)(*tp_n(t1)) - 1; j >= 0; j--) if (tp_nt(t1)[j].s / 16u == nb) tp_del(t1, (uint32_t)j);
+            n = *tp_n(t1);
+            for (i = 0; i < n; i++) { tnote_t c = tp_nt(t1)[i]; if (c.s / 16u == tp_bar) tp_add(t1, nb * 16u + c.s % 16u, c.len, c.p, c.v); }
+            qq = put_s(w, "BAR "); *qq++ = (char)('1' + tp_bar); qq = put_s(qq, " TO "); *qq++ = (char)('1' + nb); *qq = 0;
+            tp_bar = nb; tp_dirty |= 1u << t1; tp_say(w);
+        } else {
+            static const uint8_t LEN[8] = {1, 2, 3, 4, 6, 8, 12, 16};
+            int32_t i = 0;
+            while (i < 7 && LEN[i] < tp_len) i++;
+            i += tape_pre > 0 ? 1 : -1;
+            if (i < 0) i = 0;
+            if (i > 7) i = 7;
+            tp_len = LEN[i]; full_redraw = 1;
+        }
+        tape_pre = 0;
+    }
     if (tape_pre) {                             /* PRESETS: the tempo */
-        int32_t v = (int32_t)tape.bpm + tape_pre * 2;
-        if (v < 60) v = 60;
+        int32_t v = (int32_t)tape.bpm + tape_pre * (tape_pre > 1 || tape_pre < -1 ? 4 : 2);   /* (turned briskly: further) */
+        if (v < 40) v = 40;
         if (v > 160) v = 160;
         if ((uint32_t)v != tape.bpm) { tape.bpm = (uint8_t)v; tp_dirty |= 0x100u; tp_say_n("TEMPO ", v); }
         tape_pre = 0;
@@ -444,7 +545,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
     if (b & (1u << BTN_EDIT)) { tp_fxalt ^= 1u; tp_say(tp_fxalt ? "K3 DRIVE K4 WOBBLE" : "K3 FILTER K4 ECHO"); }
     if (tape_view == 0u) {                      /* the four tracks */
         tp_knobs(0);
-        if (a) { tp_pos = (tp_pos + 7u + (uint32_t)(a > 0 ? 1 : 6)) % 7u; if (tp_pos >= 3u) tape_sel = tp_pos - 3u; full_redraw = 1; }   /* ALGORITHM: TAPE, KEY, MODE, a track */
+        if (a) { if (tp_rec) tp_rec_stop(); tp_pos = (tp_pos + 7u + (uint32_t)(a > 0 ? 1 : 6)) % 7u; if (tp_pos >= 3u) tape_sel = tp_pos - 3u; full_redraw = 1; }   /* ALGORITHM: TAPE, KEY, MODE, a track */
         if (e) {                                /* SELECT: changes what's chosen */
             if (tp_pos == 0u) tp_switch(e);
             else if (tp_pos == 1u) tp_rekey((uint32_t)((int32_t)tape.key + 12 + (e > 0 ? 1 : -1)) % 12u, tape.arc);
@@ -458,29 +559,33 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
             for (q = 0; q < 4u; q++) if (q != t) { tape.st[q] = tape.st[t]; tp_gen(q); }
             tp_dirty |= 0x1Fu; tp_say("WHOLE RADIO");
         }
-        for (q = 0; q < 27u; q++) {             /* the keys: the melody's instrument, to play over the tape */
+        if ((b & (1u << BTN_REC)) && tp_pos >= 3u) tp_rec_button(t);   /* REC: armed (or stopped) */
+        if (tp_rec) tp_rec_keys(pressed);       /* recording: the keys play the track, and (from the top) go into its loop */
+        else for (q = 0; q < 27u; q++) {      /* the keys: the melody's instrument, to play over the tape */
             if (((tp_held & ~fm1_in.notes) >> q) & 1u) { eng_live(4, tp_note_of[q], 0); tp_held &= ~(1u << q); }
             if ((pressed >> q) & 1u) { int32_t p = KEY_LO + (int32_t)q + 12 * sg.oct; tp_note_of[q] = (uint8_t)p; tp_held |= 1u << q; eng_live(4, p, 96); }
         }
-        if ((b & (1u << BTN_GLO)) && tp_pos >= 3u) {   /* GLO: into the track */
+        if ((b & (1u << BTN_GLO)) && tp_pos >= 3u) {   /* GLO: into the track (a recording goes on, in there) */
             for (q = 0; q < 27u; q++) if ((tp_held >> q) & 1u) eng_live(4, tp_note_of[q], 0);
             tape_view = 1; tp_cursor = 0; tp_bar = 0; tp_row = 0; tp_added = 0; tp_held = 0;
             tp_oct = fdiv(tp_center(t) - 66 + 6, 12);
             full_redraw = 1;
         }
-        if (b & (1u << BTN_HOME)) { tp_menu = 1; tp_menu_sel = 0; full_redraw = 1; }   /* HOME: the menu */
+        if (b & (1u << BTN_HOME)) { if (tp_rec) tp_rec_stop(); tp_menu = 1; tp_menu_sel = 0; full_redraw = 1; }   /* HOME: the menu */
         return;
     }
-    /* in a track: ALGORITHM moves (the cursor; the drums' bar), SELECT changes (the note's length; the drums' row);
-     * GLO or HOME back to the four tracks */
+    /* in a track: ALGORITHM moves (the cursor; the drums' bar), SELECT the station, PRESETS the length (the drums: a bar
+     * copied on); GLO or HOME back to the four tracks */
     tp_knobs(1);
     if (b & ((1u << BTN_HOME) | (1u << BTN_GLO))) { tape_view = 0; tp_leds(0); full_redraw = 1; return; }
+    if (b & (1u << BTN_REC)) tp_rec_button(t);   /* REC: recording, here too */
+    if (tp_rec) { tp_rec_keys(pressed); pressed = 0; }   /* (recording: the keys play into the loop, not onto the cursor) */
     if (tp_is_kit(t)) {                         /* the drum machine: the white keys the steps, the first four black keys the rows */
         uint32_t bi = 0;
         if (b & (1u << BTN_OCT_UP)) a++;
         if (b & (1u << BTN_OCT_DOWN)) a--;
         if (a) { tp_bar = (tp_bar + 4u + (uint32_t)(a > 0 ? 1 : 3)) % 4u; full_redraw = 1; }
-        if (e) { tp_row = (tp_row + 4u + (uint32_t)(e > 0 ? 1 : 3)) % 4u; full_redraw = 1; }
+        if (e) { tp_station(t, e); full_redraw = 1; if (!tp_is_kit(t)) return; }   /* SELECT: the station (no kit: the piano roll, next pass) */
         for (q = 0; q < 27u; q++) {
             int32_t w = tp_white_index(q), i, found = -1;
             uint32_t s;
@@ -501,12 +606,6 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
             } else { tp_add(TT_DRUM, s, 1, TP_DRUM[tp_row], tp_row == 2u ? 80u : 104u); eng_live(TT_DRUM, TP_DRUM[tp_row], 100); eng_live(TT_DRUM, TP_DRUM[tp_row], 0); }
             tp_dirty |= 1u << TT_DRUM; full_redraw = 1;
         }
-        if (b & (1u << BTN_REC)) {              /* REC: the bar cleared */
-            int32_t i;
-            tp_take(TT_DRUM);
-            for (i = (int32_t)(*tp_n(TT_DRUM)) - 1; i >= 0; i--) if (tp_nt(TT_DRUM)[i].s / 16u == tp_bar) tp_del(TT_DRUM, (uint32_t)i);
-            tp_dirty |= 1u << TT_DRUM; full_redraw = 1;
-        }
         tp_leds(1);
         return;
     }
@@ -514,15 +613,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
     if (b & (1u << BTN_OCT_UP)) { if (tp_oct < 2) tp_oct++; full_redraw = 1; }
     if (b & (1u << BTN_OCT_DOWN)) { if (tp_oct > -3) tp_oct--; full_redraw = 1; }
     if (a) { tp_cursor = (tp_cursor + TP_STEPS * 4u + (uint32_t)a) % TP_STEPS; full_redraw = 1; }
-    if (e) {                                    /* SELECT: the length - a sixteenth, an eighth, a quarter, a half, a bar (and between) */
-        static const uint8_t LEN[8] = {1, 2, 3, 4, 6, 8, 12, 16};
-        int32_t i = 0;
-        while (i < 7 && LEN[i] < tp_len) i++;
-        i += e > 0 ? 1 : -1;
-        if (i < 0) i = 0;
-        if (i > 7) i = 7;
-        tp_len = LEN[i]; full_redraw = 1;
-    }
+    if (e) { tp_station(t, e); full_redraw = 1; }   /* SELECT: the track's station (its instrument) */
     if (b & (1u << BTN_FX)) {                   /* FX: a blank - what starts here cleared, and on by the length */
         int32_t i;
         tp_take(t);
@@ -545,13 +636,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
             tp_dirty |= 1u << t; full_redraw = 1;
         }
     }
-    if (tp_added && !fm1_in.notes) { tp_cursor = (tp_cursor + tp_len) % TP_STEPS; tp_added = 0; full_redraw = 1; }   /* (all let go: on past it) */
-    if (b & (1u << BTN_REC)) {                  /* REC: the bar cleared */
-        int32_t i;
-        tp_take(t);
-        for (i = (int32_t)(*tp_n(t)) - 1; i >= 0; i--) if (tp_nt(t)[i].s / 16u == tp_cursor / 16u) tp_del(t, (uint32_t)i);
-        tp_dirty |= 1u << t; full_redraw = 1;
-    }
+    if (tp_added && !fm1_in.notes && !tp_rec) { tp_cursor = (tp_cursor + tp_len) % TP_STEPS; tp_added = 0; full_redraw = 1; }   /* (all let go: on past it) */
 }
 static void tape_tick(void)                     /* each pass: changes into the engine; the reels turning */
 {
@@ -560,6 +645,14 @@ static void tape_tick(void)                     /* each pass: changes into the e
     if (tp_dirty & 0x100u) tp_dirty |= 1u;      /* (the tempo: a rebuild) */
     if (tp_msg_t && (int32_t)(fm1_ms - tp_msg_t) >= 1600) { tp_msg_t = 0; full_redraw = 1; }
     tp_glow_keys();
+    if (tp_rec) {
+        uint32_t now = tp_loop_tick();
+        if (now < tp_rec_last) {                /* (round again) */
+            if (tp_rec == 1u) { uint32_t q; tp_rec = 2u; for (q = 0; q < 27u; q++) tp_rec_t0[q] = 0; full_redraw = 1; }
+            else { tp_rec_stop(); tp_say("RECORDED"); }
+        }
+        tp_rec_last = now;
+    }
     tp_poll();
     ph = (eng_tick % (TP_STEPS * TP_STEP)) / (TP_STEP / 2u);
     if (tape_on && ph != last) { last = ph; full_redraw = 1; }
@@ -632,7 +725,8 @@ static void tp_tile(uint32_t t, int32_t x, int32_t y, int32_t oy)
     uint16_t bg = TP_COL[t], cr = TP_CREAM;
     if (muted) { bg = mix565(bg, TP_PAPER, 150); cr = mix565(TP_CREAM, bg, 60); }
     else if (t == TT_DRUM && tp_kick_now()) bg = mix565(bg, TP_CREAM, 30);
-    if (t == tape_sel % 4u && tp_pos >= 3u) cv_rect(x - 3, y - 3 + oy, w + 6, h + 6, TP_INK);
+    if (tp_rec && t == tp_rec_trk) cv_rect(x - 3, y - 3 + oy, w + 6, h + 6, TP_CORAL);
+    else if (t == tape_sel % 4u && tp_pos >= 3u) cv_rect(x - 3, y - 3 + oy, w + 6, h + 6, TP_INK);
     cv_rect(x, y + oy, w, h, bg);
     cv_tmix(x + 6, y + 3 + oy, &FONT_Q, TT_NAME[t], cr, 256);
     cv_text(x + 7, y + 30 + oy, &FONT_S, ST_NAME[tape.st[t] % NSTATIONS], mix565(cr, bg, 30));
@@ -650,26 +744,36 @@ static void tape_main_draw(uint32_t y0, int32_t ox)
     char s[32], *q;
     (void)ox;
     cv_rect(0, oy, 240, 240, TP_PAPER);
-    if (y0 < 48u) {
-        cv_tmix(9, 3 + oy, &FONT_P, "FOUR TRACK", TP_TEAL, 256);
-        {   /* TAPE, KEY, MODE: ALGORITHM chooses them as it does the tracks, SELECT changes them; the one chosen underlined */
+    if (y0 < 30u) {
+        cv_tmix(8, 3 + oy, &FONT_Q, "FOUR TRACK", TP_TEAL, 256);
+        {   /* TAPE, KEY, MODE, on the right: ALGORITHM chooses them as it does the tracks, SELECT changes them; the one chosen underlined */
             int32_t x[3], w[3], k;
             const char *mode = tp_arc()->sc == SC_MAJOR ? "major" : "minor";
             q = put_s(s, "Tape 0"); *q++ = (char)('1' + tp_index % TAPE_N); *q = 0;
-            x[0] = 10; w[0] = (int32_t)text_w(&FONT_T, s); cv_tmix(x[0], 30 + oy, &FONT_T, s, tp_pos == 0u ? TP_TEAL : TP_SUB, 256);
-            x[1] = x[0] + w[0] + 18; w[1] = (int32_t)text_w(&FONT_T, NOTE_NM[tape.key % 12u]);
-            cv_tmix(x[1], 30 + oy, &FONT_T, NOTE_NM[tape.key % 12u], tp_pos == 1u ? TP_TEAL : TP_SUB, 256);
-            x[2] = x[1] + w[1] + 6; w[2] = (int32_t)text_w(&FONT_T, mode);
-            cv_tmix(x[2], 30 + oy, &FONT_T, mode, tp_pos == 2u ? TP_TEAL : TP_SUB, 256);
-            for (k = 0; k < 3; k++) if (tp_pos == (uint32_t)k) cv_rect(x[k], 46 + oy, w[k], 2, TP_TEAL);
+            w[0] = (int32_t)text_w(&FONT_T, s); w[1] = (int32_t)text_w(&FONT_T, NOTE_NM[tape.key % 12u]); w[2] = (int32_t)text_w(&FONT_T, mode);
+            x[2] = 232 - w[2]; x[1] = x[2] - 5 - w[1]; x[0] = x[1] - 12 - w[0];
+            cv_tmix(x[0], 5 + oy, &FONT_T, s, tp_pos == 0u ? TP_TEAL : TP_SUB, 256);
+            cv_tmix(x[1], 5 + oy, &FONT_T, NOTE_NM[tape.key % 12u], tp_pos == 1u ? TP_TEAL : TP_SUB, 256);
+            cv_tmix(x[2], 5 + oy, &FONT_T, mode, tp_pos == 2u ? TP_TEAL : TP_SUB, 256);
+            for (k = 0; k < 3; k++) if (tp_pos == (uint32_t)k) cv_rect(x[k], 22 + oy, w[k], 2, TP_TEAL);
         }
     }
-    if (y0 + 20u > 47u && y0 < 136u) { tp_tile(TT_MEL, 8, 50, oy); tp_tile(TT_BASS, 123, 50, oy); }
-    if (y0 + 20u > 137u && y0 < 226u) { tp_tile(TT_CHORD, 8, 140, oy); tp_tile(TT_DRUM, 123, 140, oy); }
-    if (y0 + 20u > 224u) {
-        cv_text(9, 225 + oy, &FONT_S, tp_msg_t ? tp_msg : tp_fxalt ? "K3 DRIVE K4 WOBBLE" : "K3 FILTER K4 ECHO", TP_TEAL);
+    if (y0 + 20u > 27u && y0 < 116u) { tp_tile(TT_MEL, 8, 30, oy); tp_tile(TT_BASS, 123, 30, oy); }
+    if (y0 + 20u > 115u && y0 < 204u) { tp_tile(TT_CHORD, 8, 118, oy); tp_tile(TT_DRUM, 123, 118, oy); }
+    if (y0 + 20u > 205u) {                      /* the help: what does what (a word over it for a moment; REC's state in red) */
+        uint16_t c1 = TP_TEAL;
+        const char *l1 = "GLO OPEN  REC RECORD";
+        if (tp_rec == 1u) { l1 = "REC: FROM THE TOP"; c1 = TP_CORAL; }
+        else if (tp_rec == 2u) { l1 = "RECORDING"; c1 = TP_CORAL; }
+        if (tp_msg_t) { l1 = tp_msg; c1 = TP_TEAL; }
+        cv_text(6, 207 + oy, &FONT_S, l1, c1);
+        if (tp_rec == 2u) {                     /* (the pass: four boxes, the bar it's on lit) */
+            uint32_t k, bar = tp_step_now() / 16u;
+            for (k = 0; k < 4u; k++) cv_rect(94 + (int32_t)k * 10, 211 + oy, 8, k <= bar ? 6 : 1, TP_CORAL);
+        }
         if (tp_paused) put_s(s, "PAUSED"); else { q = put_u(s, tape.bpm); put_s(q, " BPM"); }
-        cv_text(231 - (int32_t)text_w(&FONT_S, s), 225 + oy, &FONT_S, s, tp_paused ? TP_CORAL : TP_TEAL);
+        cv_text(234 - (int32_t)text_w(&FONT_S, s), 207 + oy, &FONT_S, s, tp_paused ? TP_CORAL : TP_TEAL);
+        cv_text(6, 223 + oy, &FONT_S, tp_fxalt ? "K1 NEW K2 LOOP K3 DRV K4 WOB" : "K1 NEW K2 LOOP K3 FLT K4 ECHO", TP_SUB);
     }
 }
 static void tape_track_draw(uint32_t y0, int32_t ox)
@@ -713,7 +817,8 @@ static void tape_track_draw(uint32_t y0, int32_t ox)
         if (y0 + 20u > 205u) {
             q = put_s(s, "BAR "); q = put_u(q, tp_bar + 1u); put_s(q, " OF 4");
             cv_text(9, 205 + oy, &FONT_S, s, cr);
-            cv_text(9, 222 + oy, &FONT_S, tp_msg_t ? tp_msg : tp_paused ? "PAUSED" : "WHITE KEYS: THE STEPS", tp_paused && !tp_msg_t ? TP_CORAL : dim);
+            cv_text(9, 222 + oy, &FONT_S, tp_msg_t ? tp_msg : tp_rec == 1u ? "REC: FROM THE TOP" : tp_rec == 2u ? "RECORDING" : tp_paused ? "PAUSED" : "PRESETS: COPY THE BAR ON",
+                    (tp_rec || tp_paused) && !tp_msg_t ? TP_CORAL : dim);
         }
         return;
     }
@@ -763,7 +868,8 @@ static void tape_track_draw(uint32_t y0, int32_t ox)
                 cv_text(9, 205 + oy, &FONT_S, s, cr);
                 cv_text(231 - (int32_t)text_w(&FONT_S, tp_lock ? "IN KEY" : "FREE"), 205 + oy, &FONT_S, tp_lock ? "IN KEY" : "FREE", tp_lock ? cr : dim);
             }
-            cv_text(9, 222 + oy, &FONT_S, tp_msg_t ? tp_msg : tp_paused ? "PAUSED" : "FX BLANK  SEL LOCK", tp_paused && !tp_msg_t ? TP_CORAL : dim);
+            cv_text(9, 222 + oy, &FONT_S, tp_msg_t ? tp_msg : tp_rec == 1u ? "REC: FROM THE TOP" : tp_rec == 2u ? "RECORDING" : tp_paused ? "PAUSED" : "FX BLANK SEL LOCK REC",
+                    (tp_rec || tp_paused) && !tp_msg_t ? TP_CORAL : dim);
         }
     }
 }
@@ -771,7 +877,7 @@ static void tape_draw(uint32_t y0, int32_t ox)
 {
     if (tape_view) tape_track_draw(y0, ox); else tape_main_draw(y0, ox);
     if (tp_menu && y0 + 20u > 80u && y0 < 160u) {   /* HOME's menu */
-        static const char *const M[3] = {"BACK TO THE TAPE", "OUT ON THE ROAD", "TITLE"};
+        static const char *const M[3] = {"BACK TO THE TAPE", "TAKE IT TO THE ROAD", "TITLE"};
         int32_t oy = -(int32_t)y0, k;
         cv_rect(30, 82 + oy, 180, 74, TP_INK);
         cv_rect(32, 84 + oy, 176, 70, TP_PAPER);
@@ -801,7 +907,7 @@ static void tp_dash(int32_t oy)                 /* on the road: the radio's disp
 {
     char s[12], *q;
     uint32_t t, bar = tp_step_now() / 16u;
-    cv_text(111, 178 + oy, &FONT_S, "TAPE 01", C_VFD);
+    {   char nm[8] = "TAPE 01"; nm[6] = (char)('1' + tp_index % TAPE_N); cv_text(111, 178 + oy, &FONT_S, nm, C_VFD); }
     q = put_u(s, tape.bpm); (void)q;
     seven(176, 195 + oy, 9, s, C_VFD);
     for (t = 0; t < 4u; t++) {
