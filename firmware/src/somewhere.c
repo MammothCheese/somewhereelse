@@ -41,7 +41,8 @@ static void app_idle(void);
 #include "font_n.h"                             /* narration, the inner voice, the story: Garamond bold, 17 px */
 #include "font_p.h"                             /* the road posters' names: Gill Sans Ultra Bold Condensed, 22 px */
 #include "font_q.h"                             /* ... and 17 px, for the long ones */
-#include "font_r.h"                             /* ... and 28 px: the album cover's title */
+#include "font_r.h"
+#include "font_m.h"                             /* ... and 15 px: the title's menu (STORY DRIVE SHELF GROOVE) */                             /* ... and 28 px: the album cover's title */
 #include "font_g.h"                             /* the story cards' titles: Garamond, 16 px */
 #include "font_i.h"                             /* ... and their mile: Garamond italic, 12 px */
 #include "art.h"
@@ -65,6 +66,9 @@ static void app_idle(void) {}
 static volatile uint8_t au_mute = 1;            /* set while the main loop restarts the engine */
 static volatile uint32_t au_calls, au_done, au_last_us, au_peak_us;
 static volatile int32_t au_gain = 256;          /* the radio's level (lower while you are out of the car) */
+static uint32_t midi_keys, midi_edges;           /* MIDI in (the TRS jack, USB), as keys: held, and pressed since last asked */
+static uint32_t keys_down(void) { return fm1_in.notes | midi_keys; }   /* the keys held: the FM-1's and MIDI's - read these, never fm1_in.notes */
+static uint32_t key_edges(void) { uint32_t e = fm1_input_note_edges() | midi_edges; midi_edges = 0; return e; }
 static uint32_t tape_on, tape_drive;            /* FOUR TRACK up (fourtrack.c); its tape out on the road */
 static uint32_t tp_mute_mask(void);
 static void tp_btn_leds(void);
@@ -1610,7 +1614,7 @@ static int sing_arm(void)                       /* from the next bar where the l
     sg.trk = (uint32_t)(m->keys_trk ? m->keys_trk : m->lead_trk); sg.held = 0; sg.on = 0; sg.armed = 1;
     sg.oct = fdiv((m->lo + m->hi) / 2 - 66 + 6, 12);
     nrec = 0;
-    (void)fm1_input_note_edges();
+    (void)key_edges();
     sing_leds(1);
     return 1;
 }
@@ -1635,7 +1639,7 @@ static void sing_end(void)
 static void sing_poll(void)
 {
     const bar_t *b;
-    uint32_t now_keys = fm1_in.notes, pressed = fm1_input_note_edges() | (now_keys & ~sg.held), released = sg.held & ~now_keys, k;
+    uint32_t now_keys = keys_down(), pressed = key_edges() | (now_keys & ~sg.held), released = sg.held & ~now_keys, k;
     if (!sg.armed && !sg.on) return;
     if (sg.armed && eng_tick >= meta_of(station)->bars[sg.b0].tick) { sg.armed = 0; sg.on = 1; eng_mute_trk = (int32_t)sg.trk; keys_dirty = 1; }
     if (sg.on && eng_tick >= sg.tend) { sing_end(); return; }
@@ -1683,6 +1687,29 @@ static void keys_strip(uint32_t y0)             /* the instrument: the 27 keys, 
 
 /* ======================================================================== the screen */
 static uint32_t fps, sent_pct, perf_on, hud_on;
+static char perf_line[40];                      /* (the readout: HOME held) */
+static uint32_t batt_low;
+static uint32_t usb_powered(void);
+static void batt_draw(uint32_t y0)              /* over every screen: LOW BATTERY blinking at the top (1 s on, 1 s off) */
+{
+    const char *s = "LOW BATTERY";
+    int32_t w, x;
+    const uint16_t c = RGB(255, 150, 40), dark = RGB(22, 14, 34);
+    if (y0 != 0u || perf_on || !batt_low || usb_powered() || !((fm1_ms / 1000u) & 1u)) return;
+    w = (int32_t)text_w(&FONT_S, s) + 36;
+    x = (240 - w) / 2;
+    cv_rect(x, 1, w, 18, c); cv_rect(x + 2, 3, w - 4, 14, dark);   /* (a framed badge) */
+    cv_rect(x + 6, 5, 17, 10, c); cv_rect(x + 8, 7, 13, 6, dark);   /* (an empty battery: its case...) */
+    cv_rect(x + 23, 8, 2, 4, c);                 /* (...its nub, and a last sliver of charge) */
+    cv_rect(x + 9, 8, 3, 4, c);
+    cv_text(x + 29, 1, &FONT_S, s, c);
+}
+static void perf_draw(uint32_t y0)              /* across the top of the screen, over whatever's there */
+{
+    if (y0 != 0u || !perf_on) return;
+    cv_rect(0, 0, 240, 16, RGB(10, 10, 14));
+    cv_text(4, 0, &FONT_S, perf_line, au_peak_us > 2900u ? RGB(255, 110, 90) : RGB(110, 236, 222));   /* (red past half the budget) */
+}
 static char hud_line[64], hud_shown[64], hud_left[24];
 static uint16_t hud_ink = RGB(250, 238, 210);    /* the top line's colour (on the title: dark red, to read on its pale sky) */
 #define HUD_TITLE_Y0 200u                       /* the title's menu: in the strip at the foot, on the left */
@@ -1694,14 +1721,14 @@ static void hud_draw(int32_t x_off, uint32_t y0)
     if (hud_foot) {                             /* the title's menu: the one chosen lit, a cream box, the sea's colour in it - in the bold
                                                  * condensed face (was the small one: hard to read), over the two strips at the foot */
         int32_t w[5], tot = 0, gap, x = 10, i, oy = (int32_t)HUD_TITLE_Y0 - (int32_t)y0;
-        for (i = 0; i < (int32_t)hud_nopt; i++) { w[i] = (int32_t)text_w(&FONT_Q, hud_opt[i]); tot += w[i]; }
+        for (i = 0; i < (int32_t)hud_nopt; i++) { w[i] = (int32_t)text_w(&FONT_M, hud_opt[i]); tot += w[i]; }
         gap = hud_nopt > 1u ? (226 - 10 - tot) / (int32_t)(hud_nopt - 1u) : 0;
         if (gap > 24) gap = 24;
         for (i = 0; i < (int32_t)hud_nopt; i++) {
             if ((uint32_t)i == hud_sel) {
-                cv_rect(x - 5 - x_off, 2 + oy, w[i] + 10, 25, RGB(240, 228, 204));
-                cv_tmix(x - x_off, 4 + oy, &FONT_Q, hud_opt[i], RGB(30, 84, 92), 256);
-            } else cv_tmix(x - x_off, 4 + oy, &FONT_Q, hud_opt[i], RGB(170, 210, 208), 256);
+                cv_rect(x - 5 - x_off, 3 + oy, w[i] + 10, 22, RGB(240, 228, 204));
+                cv_tmix(x - x_off, 5 + oy, &FONT_M, hud_opt[i], RGB(30, 84, 92), 256);
+            } else cv_tmix(x - x_off, 5 + oy, &FONT_M, hud_opt[i], RGB(170, 210, 208), 256);
             x += w[i] + gap;
         }
         return;
@@ -1984,7 +2011,7 @@ static int key_shared(uint32_t k, uint32_t held)  /* another held key sounds the
 }
 static void keys_free(void)                     /* the keys play the song's lead, in key, while you drive */
 {
-    uint32_t now_keys = fm1_in.notes, pressed = fm1_input_note_edges() | (now_keys & ~sg.held), released = sg.held & ~now_keys, k;
+    uint32_t now_keys = keys_down(), pressed = key_edges() | (now_keys & ~sg.held), released = sg.held & ~now_keys, k;
     const bar_t *b = bar_now();
     released &= ~pressed;
     for (k = 0; k < 27u; k++) if ((released >> k) & 1u) {
@@ -2353,7 +2380,7 @@ static uint32_t draw_frame(void)                /* returns the pixels sent */
         {
             uint8_t col[30];
             int32_t c, run0, nruns = 0, rx0[8], rx1[8];
-            uint32_t all = full_redraw || ((gmode == G_TITLE ? y0 == HUD_TITLE_Y0 || y0 == HUD_TITLE_Y0 + 20u : y0 == 0u) && hud_dirty) || (sky_moved && bg_live && (int32_t)y0 + (int32_t)view_dy <= HZ);
+            uint32_t all = full_redraw || ((perf_on || batt_low) && y0 == 0u) || ((gmode == G_TITLE ? y0 == HUD_TITLE_Y0 || y0 == HUD_TITLE_Y0 + 20u : y0 == 0u) && hud_dirty) || (sky_moved && bg_live && (int32_t)y0 + (int32_t)view_dy <= HZ);
             memset(col, 0, sizeof col);
 #define COLS(a, b) do { int32_t a_ = (a) < 0 ? 0 : (a), b_ = (b) > 239 ? 239 : (b), q_; for (q_ = a_ >> 3; q_ <= b_ >> 3 && a_ <= b_; q_++) col[q_] = 1; } while (0)
             if (!all && crv_moved && bg_live && yb + (int32_t)view_dy > HZ) {   /* the bend eased: only rows whose shift moved */
@@ -2477,6 +2504,8 @@ static uint32_t draw_frame(void)                /* returns the pixels sent */
         if (keep_view) keep_view_draw(y0, -x0);
         if (road_text) sky_text(y0, x0);
         if (pop_on) pop_draw(y0, x0);
+        perf_draw(y0);
+        batt_draw(y0);
         cv_blit((uint32_t)x0, y0);
         sent += (uint32_t)w * 20u;
             }
@@ -3553,7 +3582,7 @@ static void title_pop_draw(uint32_t y0, int32_t ox)
 }
 
 static uint32_t title_opts(uint8_t *ids)        /* the title's options: CONT. (a run saved), STORY, DRIVE, SHELF (always: the trinkets
-                                                 * are there from the start, the albums as runs are kept), TAPE (FOUR TRACK) */
+                                                 * are there from the start, the albums as runs are kept), GROOVE (FOUR TRACK) */
 {
     uint32_t n = 0;
     ids[n++] = 1; ids[n++] = 2;                 /* (a journey to go back to: STORY asks - continue, or a new one) */
@@ -4532,7 +4561,7 @@ static void hud_compose(void)
     hud_line[0] = 0; hud_left[0] = 0;
     hud_ink = RGB(250, 238, 210);               /* (the title's menu, cream on the sea) */
     hud_foot = gmode == G_TITLE;
-    hud_on = (gmode == G_DRIVE && !cab_on && !cu_on) || perf_on || (gmode == G_TITLE && !fade_ph && !shelf_on);
+    hud_on = (gmode == G_DRIVE && !cab_on && !cu_on) || (gmode == G_TITLE && !fade_ph && !shelf_on);
     if (gmode == G_DRIVE && !cab_on && !cu_on) put_s(hud_left, ST_NAME[station]);
     if (gmode == G_DRIVE) {                     /* the dashboard: speed, fuel, the radio's message, the tape, keepsakes */
         uint32_t keep, kind = 0, val = 0, target, enc;
@@ -4597,15 +4626,18 @@ static void hud_compose(void)
         if (sg.on && bar_at(cur_meta, eng_tick) != (int32_t)sg.last_bar) dash_dirty = 1;   /* the bar count moves on */
     } else { eng_rate = 65536; eng_pitch = 0; }
     if (cm_mood && !paused) eng_pitch += sine(fm1_ms * 1301505u) * 9 / 32767 + sine(fm1_ms * 3904515u + 0x40000000u) * 3 / 32767;   /* (a worn tape's wow, about 4 cents) */
-    if (perf_on) {
+    {   /* the readout's line (HOME held): the sound's last and worst block in us, pictures a second, the screen sent */
+        char *r = perf_line;
 #ifdef DINGHY_HOST
-        p = put_s(p, "host ");
+        r = put_s(r, "host ");
 #else
-        p = put_u(p, au_last_us); p = put_s(p, "/"); p = put_u(p, au_peak_us); p = put_s(p, "us ");
+        r = put_s(r, "AUDIO "); r = put_u(r, au_last_us); r = put_s(r, "/"); r = put_u(r, au_peak_us); r = put_s(r, "us ");
 #endif
-        p = put_u(p, fps); p = put_s(p, "fps "); p = put_u(p, sent_pct); put_s(p, "%");
+        r = put_u(r, fps); r = put_s(r, "fps "); r = put_u(r, sent_pct); put_s(r, "%");
+    }
+    if (0) {
     } else if (gmode == G_TITLE && !shelf_on && !tape_on) {   /* the menu: SELECT to move, PLAY to go */
-        static const char *const OPT[5] = {"CONT.", "STORY", "DRIVE", "SHELF", "TAPE"};
+        static const char *const OPT[5] = {"CONT.", "STORY", "DRIVE", "SHELF", "GROOVE"};
         uint8_t ids[5];
         uint32_t i, n = title_opts(ids);
         hud_nopt = n; hud_sel = title_sel;
@@ -4632,6 +4664,77 @@ static void hud_compose(void)
 #else
 #define CPU_REST() ((void)0)
 #endif
+/* ---- MIDI in: a note from the TRS jack or USB (any channel) is a key - the one that plays that pitch at the keys' octave
+ * (folded into the 27 if it's off either end). From here it goes wherever the FM-1's keys go: playing along, REC's loop,
+ * the sing-along, FOUR TRACK's keys, its piano roll and its recording. Each note's key is kept, so its note-off finds it
+ * whatever the octave is by then. (Velocity: the keys have none, so neither does this.) */
+static uint8_t midi_key_of[128], midi_cnt[27];
+static void midi_in(void)
+{
+    uint8_t st, d1, d2;
+    while (midi_get(&st, &d1, &d2)) {
+        uint32_t ty = st & 0xF0u, n = d1 & 127u;
+        if (ty == 0x90u && d2) {
+            int32_t oct = tape_on && tape_view ? tp_oct : sg.oct, k = (int32_t)n - KEY_LO - 12 * oct;
+            while (k < 0) k += 12;
+            while (k > 26) k -= 12;
+            if (midi_key_of[n]) continue;       /* (already down) */
+            midi_key_of[n] = (uint8_t)(k + 1);
+            if (midi_cnt[k]++ == 0u) { midi_keys |= 1u << k; midi_edges |= 1u << k; }
+        } else if (ty == 0x80u || ty == 0x90u) {
+            uint32_t k;
+            if (!midi_key_of[n]) continue;
+            k = midi_key_of[n] - 1u; midi_key_of[n] = 0;
+            if (midi_cnt[k] && --midi_cnt[k] == 0u) midi_keys &= ~(1u << k);
+        } else if (ty == 0xB0u && (d1 == 123u || d1 == 120u)) {   /* (all notes off / all sound off) */
+            memset(midi_key_of, 0, sizeof midi_key_of); memset(midi_cnt, 0, sizeof midi_cnt); midi_keys = 0;
+        }
+    }
+}
+
+/* ---- the battery: a low-battery warning (as in Obscura Line, Quartet and the Clavioline). The battery reaches the ADC
+ * (ch3) through a divider no document gives: BATT_LOW is about 10 % left for a lithium cell (~3.6 V) through an assumed
+ * 1:2 divider - an ESTIMATE. The reading doesn't follow USB power, so the warning hides while a computer is connected */
+#define BATT_LOW 558
+#define BATT_OK 570                             /* (the warning clears above this) */
+static int32_t batt_avg = -1;                   /* the raw reading x16, smoothed over ~4 s; -1 = none yet */
+static int32_t batt_read(void)
+{
+#ifdef DINGHY_HOST
+#ifdef HOST_BATT
+    return HOST_BATT;                           /* (a host build can pretend: -DHOST_BATT=500) */
+#else
+    return -1;
+#endif
+#else
+    return fm1_adc_read(FM1_ADC_BATT);
+#endif
+}
+static uint32_t usb_powered(void)               /* plugged in to a computer: the host is sending USB frames */
+{
+#ifdef DINGHY_HOST
+#ifdef HOST_USB
+    return 1u;
+#else
+    return 0u;
+#endif
+#else
+    return usb.up && usb.config && !usb.suspended;
+#endif
+}
+static void batt_poll(void)                     /* main loop, 4 times a second */
+{
+    static uint32_t bt;
+    int32_t v;
+    if (fm1_ms - bt < 250u) return;
+    bt = fm1_ms;
+    if ((v = batt_read()) < 0) return;
+    if (batt_avg < 0) batt_avg = v * 16;
+    batt_avg += (v * 16 - batt_avg) / 16;
+    if (!batt_low && batt_avg < BATT_LOW * 16) batt_low = 1;
+    else if (batt_low && batt_avg > BATT_OK * 16) batt_low = 0;
+}
+
 #define FRAME_MS 80u                            /* a new picture every 80 ms (12.5 fps), as Obscura Line does */
 static void app_main(void)
 {
@@ -4656,7 +4759,16 @@ static void app_main(void)
         platform_poll();
         now = fm1_ms;
         b = fm1_input_edges(&rel);
+        midi_in();                              /* (MIDI notes in: onto the keys, before anything reads them) */
+        batt_poll();
         e = fm1_enc_take(ENC_SELECT);
+        {   /* HOME held for a second and a half, anywhere: the sound's timing readout, across the top, on or off */
+            static uint32_t hh_t0, hh_done;
+            if (fm1_in.buttons & (1u << BTN_HOME)) {
+                if (!hh_t0) hh_t0 = now | 1u;
+                if (!hh_done && now - hh_t0 >= 1500u) { perf_on ^= 1u; hh_done = 1; full_redraw = 1; }
+            } else { hh_t0 = 0; hh_done = 0; }
+        }
         {   /* (a tool for testing) OCT+ held for three seconds: the song jumps to its last bars - on a story run, then the
              * braking, the story, the fork */
             static uint32_t dev_t0, dev_done;
@@ -4710,7 +4822,7 @@ static void app_main(void)
             echo += kv[2] * 8; if (echo < 0) echo = 0; if (echo > 255) echo = 255;
             drv += kv[3] * 8; if (drv < 0) drv = 0; if (drv > 127) drv = 127;
         }
-        keys_any = gmode == G_TITLE ? fm1_input_note_edges() : 0;
+        keys_any = gmode == G_TITLE ? key_edges() : 0;
 #if defined(DINGHY_HOST) && defined(SE_AUTOPLAY)
         {   /* the PC's autopilot: through every scene (choices at random), the phone, a few notes in each sing-along */
             static uint32_t ap_t, ap_x = 12345u, ap_k, ap_band;
@@ -4752,7 +4864,7 @@ static void app_main(void)
             b &= ~(1u << BTN_PLAY);
         } else if (pop_on) {                    /* a tip (PLAY: on; REC: no more this run), or the menu */
             if (pop_on == POP_TIP) {
-                uint32_t pass_b = 0, pass_e = 0, q, nn = fm1_in.notes;
+                uint32_t pass_b = 0, pass_e = 0, q, nn = keys_down();
                 switch (tut_i) {                /* the control this tip is about: it works, and each go counts */
                 case 0: tut_use += (uint32_t)tut_kv[0]; break;
                 case 1: pass_e = 1; pass_b = (1u << BTN_OCT_UP) | (1u << BTN_OCT_DOWN);
@@ -4791,9 +4903,8 @@ static void app_main(void)
                 e = 0; b = 0;                   /* (the menu takes the buttons) */
             }
         }
-        if (b & (1u << BTN_HOME)) {             /* HOME: the menu, on the road; on the title, the performance readout */
-            if (gmode == G_TITLE) perf_on ^= 1u;
-            else if (gmode == G_DRIVE && !band_on && !(sg.armed || sg.on) && !keep_view) { pop_on = POP_MENU; pop_sel = 0; menu_n = play_mode == MODE_STORY || tape_drive ? 3u : 2u; }
+        if (b & (1u << BTN_HOME)) {             /* HOME: the menu, on the road (held, anywhere: the readout - above) */
+            if (gmode == G_DRIVE && !band_on && !(sg.armed || sg.on) && !keep_view) { pop_on = POP_MENU; pop_sel = 0; menu_n = play_mode == MODE_STORY || tape_drive ? 3u : 2u; }
             full_redraw = 1;
         }
         if (gmode == G_TITLE && shelf_on) {      /* the shelf: SELECT to choose, PLAY its cover (and back), HOME or EDIT away */
@@ -4978,7 +5089,7 @@ static void app_main(void)
             && !keep_view && now - found_t >= 3000u) { pop_on = POP_FOUND; found_t = now; full_redraw = 1; }
         if (play_mode == MODE_STORY && run_phase == RP_DRIVE && run_k == 0u && gmode == G_DRIVE && !band_on && !fade_ph && !pop_on
             && !tut_off && tut_i < NTIP && !paused && !zone_on && !keep_view && !(sg.armed || sg.on) && now - tut_t >= (tut_i ? 7000u : 4000u)
-            && (!cur_def || eng_tick + 2u * BAR < cur_def->end_tick)) { pop_on = POP_TIP; full_redraw = 1; tut_t = now; tut_use = 0; tut_notes = fm1_in.notes; tut_kv[0] = tut_kv[1] = tut_kv[2] = tut_kv[3] = 0; }   /* (not as it ends) */
+            && (!cur_def || eng_tick + 2u * BAR < cur_def->end_tick)) { pop_on = POP_TIP; full_redraw = 1; tut_t = now; tut_use = 0; tut_notes = keys_down(); tut_kv[0] = tut_kv[1] = tut_kv[2] = tut_kv[3] = 0; }   /* (not as it ends) */
         if (play_mode == MODE_STORY && run_phase == RP_DRIVE && gmode == G_DRIVE) {   /* how the song is being heard */
             uint32_t tk = eng_tick;
             if (tk >= heard_last && tk - heard_last < BAR) heard_ticks[station % NSTATIONS] += tk - heard_last;   /* (not a jump) */

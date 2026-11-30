@@ -353,7 +353,7 @@ static int32_t tp_center(uint32_t t)            /* the middle of a track's notes
 }
 
 /* ---- the controls
- * The four tracks: SELECT the track's station, ALGORITHM the track, PRESETS the tempo, PLAY play/pause, GLO into the
+ * The four tracks: SELECT the track, ALGORITHM its station, PRESETS the tempo, PLAY play/pause, GLO into the
  * track, ENV LFO ARP SEQ mute the melody, bass, chords, drums; KNOB1 a new generated part, KNOB2 what the track plays
  * (generated, or its loop A-D), KNOB3 filter (or drive), KNOB4 echo (or wobble) - EDIT swaps KNOB3 and 4's jobs; SEL
  * every track from this one's station; HOME the menu (the road, the title). The keys play over the tape. */
@@ -438,7 +438,7 @@ static void tp_rec_keys(uint32_t pressed)       /* the keys while REC is on: the
 {
     uint32_t q, now = tp_loop_tick();
     for (q = 0; q < 27u; q++) {
-        if (((tp_rec_held & ~fm1_in.notes) >> q) & 1u) {
+        if (((tp_rec_held & ~keys_down()) >> q) & 1u) {
             eng_live((int)tp_rec_trk, tp_rec_p[q], 0);
             if (tp_rec == 2u) tp_rec_note(q, now);
             tp_rec_held &= ~(1u << q);
@@ -492,9 +492,11 @@ static void tp_knobs(int fx_only)               /* KNOB3, KNOB4: filter and echo
 static void tape_input(uint32_t b, int32_t e, uint32_t edges)
 {
     static uint32_t was;
-    uint32_t t = tape_sel % 4u, q, pressed = (fm1_in.notes & ~was) | edges;   /* (the keys just pressed: from what's held, as every platform reports it) */
-    int32_t a = tape_alg;
-    was = fm1_in.notes;
+    uint32_t t = tape_sel % 4u, q, pressed = (keys_down() & ~was) | edges;   /* (the keys just pressed: from what's held, as every platform reports it) */
+    int32_t a = e;                              /* (below, a moves and e changes: SELECT moves, ALGORITHM changes - as the title, the shelf
+                                                 * and the forks move with SELECT, and the options change with ALGORITHM) */
+    e = tape_alg;
+    was = keys_down();
     tape_alg = 0;
     if (tape_pre && tape_view) {                /* PRESETS, in a track: the note's length; the drums: this bar copied onto the next (or the one before) */
         uint32_t t1 = tape_sel % 4u;
@@ -526,7 +528,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
         if ((uint32_t)v != tape.bpm) { tape.bpm = (uint8_t)v; tp_dirty |= 0x100u; tp_say_n("TEMPO ", v); }
         tape_pre = 0;
     }
-    if (tp_menu) {                              /* HOME's menu: ALGORITHM (or SELECT) to move, PLAY or GLO to go, HOME back */
+    if (tp_menu) {                              /* HOME's menu: SELECT (or ALGORITHM) to move, PLAY or GLO to go, HOME back */
         int32_t m = a + e;
         if (b & (1u << BTN_OCT_UP)) m++;
         if (b & (1u << BTN_OCT_DOWN)) m--;
@@ -545,8 +547,8 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
     if (b & (1u << BTN_EDIT)) { tp_fxalt ^= 1u; tp_say(tp_fxalt ? "K3 DRIVE K4 WOBBLE" : "K3 FILTER K4 ECHO"); }
     if (tape_view == 0u) {                      /* the four tracks */
         tp_knobs(0);
-        if (a) { if (tp_rec) tp_rec_stop(); tp_pos = (tp_pos + 7u + (uint32_t)(a > 0 ? 1 : 6)) % 7u; if (tp_pos >= 3u) tape_sel = tp_pos - 3u; full_redraw = 1; }   /* ALGORITHM: TAPE, KEY, MODE, a track */
-        if (e) {                                /* SELECT: changes what's chosen */
+        if (a) { if (tp_rec) tp_rec_stop(); tp_pos = (tp_pos + 7u + (uint32_t)(a > 0 ? 1 : 6)) % 7u; if (tp_pos >= 3u) tape_sel = tp_pos - 3u; full_redraw = 1; }   /* SELECT: TAPE, KEY, MODE, a track */
+        if (e) {                                /* ALGORITHM: changes what's chosen */
             if (tp_pos == 0u) tp_switch(e);
             else if (tp_pos == 1u) tp_rekey((uint32_t)((int32_t)tape.key + 12 + (e > 0 ? 1 : -1)) % 12u, tape.arc);
             else if (tp_pos == 2u) tp_rekey(tape.key, tape.arc == ARC_MINOR ? ARC_MAJOR : ARC_MINOR);
@@ -562,7 +564,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
         if ((b & (1u << BTN_REC)) && tp_pos >= 3u) tp_rec_button(t);   /* REC: armed (or stopped) */
         if (tp_rec) tp_rec_keys(pressed);       /* recording: the keys play the track, and (from the top) go into its loop */
         else for (q = 0; q < 27u; q++) {      /* the keys: the melody's instrument, to play over the tape */
-            if (((tp_held & ~fm1_in.notes) >> q) & 1u) { eng_live(4, tp_note_of[q], 0); tp_held &= ~(1u << q); }
+            if (((tp_held & ~keys_down()) >> q) & 1u) { eng_live(4, tp_note_of[q], 0); tp_held &= ~(1u << q); }
             if ((pressed >> q) & 1u) { int32_t p = KEY_LO + (int32_t)q + 12 * sg.oct; tp_note_of[q] = (uint8_t)p; tp_held |= 1u << q; eng_live(4, p, 96); }
         }
         if ((b & (1u << BTN_GLO)) && tp_pos >= 3u) {   /* GLO: into the track (a recording goes on, in there) */
@@ -574,7 +576,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
         if (b & (1u << BTN_HOME)) { if (tp_rec) tp_rec_stop(); tp_menu = 1; tp_menu_sel = 0; full_redraw = 1; }   /* HOME: the menu */
         return;
     }
-    /* in a track: ALGORITHM moves (the cursor; the drums' bar), SELECT the station, PRESETS the length (the drums: a bar
+    /* in a track: SELECT moves (the cursor; the drums' bar), ALGORITHM the station, PRESETS the length (the drums: a bar
      * copied on); GLO or HOME back to the four tracks */
     tp_knobs(1);
     if (b & ((1u << BTN_HOME) | (1u << BTN_GLO))) { tape_view = 0; tp_leds(0); full_redraw = 1; return; }
@@ -585,7 +587,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
         if (b & (1u << BTN_OCT_UP)) a++;
         if (b & (1u << BTN_OCT_DOWN)) a--;
         if (a) { tp_bar = (tp_bar + 4u + (uint32_t)(a > 0 ? 1 : 3)) % 4u; full_redraw = 1; }
-        if (e) { tp_station(t, e); full_redraw = 1; if (!tp_is_kit(t)) return; }   /* SELECT: the station (no kit: the piano roll, next pass) */
+        if (e) { tp_station(t, e); full_redraw = 1; if (!tp_is_kit(t)) return; }   /* ALGORITHM: the station (no kit: the piano roll, next pass) */
         for (q = 0; q < 27u; q++) {
             int32_t w = tp_white_index(q), i, found = -1;
             uint32_t s;
@@ -613,7 +615,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
     if (b & (1u << BTN_OCT_UP)) { if (tp_oct < 2) tp_oct++; full_redraw = 1; }
     if (b & (1u << BTN_OCT_DOWN)) { if (tp_oct > -3) tp_oct--; full_redraw = 1; }
     if (a) { tp_cursor = (tp_cursor + TP_STEPS * 4u + (uint32_t)a) % TP_STEPS; full_redraw = 1; }
-    if (e) { tp_station(t, e); full_redraw = 1; }   /* SELECT: the track's station (its instrument) */
+    if (e) { tp_station(t, e); full_redraw = 1; }   /* ALGORITHM: the track's station (its instrument) */
     if (b & (1u << BTN_FX)) {                   /* FX: a blank - what starts here cleared, and on by the length */
         int32_t i;
         tp_take(t);
@@ -622,7 +624,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
     }
     if (b & (1u << BTN_SEL)) { tp_lock ^= 1u; tp_say(tp_lock ? "IN KEY: LOCKED" : "IN KEY: OFF"); }   /* SEL: the in-key lock */
     for (q = 0; q < 27u; q++) {
-        if (((tp_held & ~fm1_in.notes) >> q) & 1u) { eng_live((int)t, tp_note_of[q], 0); tp_held &= ~(1u << q); }
+        if (((tp_held & ~keys_down()) >> q) & 1u) { eng_live((int)t, tp_note_of[q], 0); tp_held &= ~(1u << q); }
         if ((pressed >> q) & 1u) {
             int32_t p = KEY_LO + (int32_t)q + 12 * tp_oct, i, found = -1;
             if (tp_lock) p = tp_snap(p);         /* (locked: the nearest note in key) */
@@ -636,7 +638,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
             tp_dirty |= 1u << t; full_redraw = 1;
         }
     }
-    if (tp_added && !fm1_in.notes && !tp_rec) { tp_cursor = (tp_cursor + tp_len) % TP_STEPS; tp_added = 0; full_redraw = 1; }   /* (all let go: on past it) */
+    if (tp_added && !keys_down() && !tp_rec) { tp_cursor = (tp_cursor + tp_len) % TP_STEPS; tp_added = 0; full_redraw = 1; }   /* (all let go: on past it) */
 }
 static void tape_tick(void)                     /* each pass: changes into the engine; the reels turning */
 {
@@ -746,7 +748,7 @@ static void tape_main_draw(uint32_t y0, int32_t ox)
     cv_rect(0, oy, 240, 240, TP_PAPER);
     if (y0 < 30u) {
         cv_tmix(8, 3 + oy, &FONT_Q, "FOUR TRACK", TP_TEAL, 256);
-        {   /* TAPE, KEY, MODE, on the right: ALGORITHM chooses them as it does the tracks, SELECT changes them; the one chosen underlined */
+        {   /* TAPE, KEY, MODE, on the right: SELECT chooses them as it does the tracks, ALGORITHM changes them; the one chosen underlined */
             int32_t x[3], w[3], k;
             const char *mode = tp_arc()->sc == SC_MAJOR ? "major" : "minor";
             q = put_s(s, "Tape 0"); *q++ = (char)('1' + tp_index % TAPE_N); *q = 0;
