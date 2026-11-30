@@ -150,6 +150,18 @@ kbd { font: 700 12px var(--sans); letter-spacing: 1px; background: var(--ink); c
 .four p { font-size: 17px; line-height: 1.45; color: var(--sub); margin: 0; }
 @media (max-width: 860px) { .four { grid-template-columns: repeat(2, 1fr); } }
 .intro { font: 19px/1.5 var(--serif); color: var(--sub); margin: -4px 0 22px; max-width: 820px; }
+.nav { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 14px 0 4px; font: 700 13px var(--sans); letter-spacing: 2px; text-transform: uppercase; }
+.nav a { color: var(--ink); text-decoration: none; border-bottom: 3px solid var(--c, var(--coral)); padding-bottom: 2px; }
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin: 0 0 26px; }
+.shots figure { margin: 0; }
+.shots .frame { box-shadow: 6px 6px 0 var(--c); }
+.shots figcaption { font: 700 12px var(--sans); letter-spacing: 2px; text-transform: uppercase; color: var(--sub); margin-top: 12px; }
+.lead2 { font: 400 26px/1.15 var(--disp); margin: 0 0 8px; }
+.feat { columns: 2; column-gap: 30px; margin: 0 0 26px; padding: 0; list-style: none; font: 16px/1.5 var(--sans); }
+.feat li { break-inside: avoid; padding: 4px 0 4px 22px; position: relative; }
+.feat li:before { content: ""; position: absolute; left: 0; top: 12px; width: 10px; height: 10px; background: var(--c, var(--sage)); }
+.k2 { margin-bottom: 18px; }
+.k2 caption { text-align: left; font: 400 20px var(--disp); color: var(--c, var(--gold)); padding-bottom: 6px; }
 footer { background: #111; color: #A99F8E; font: 14px/1.5 var(--sans); margin-top: 40px; }
 footer .wrap { padding: 22px 24px 30px; }
 footer .band { display: block; width: 100%; height: 50px; }
@@ -158,6 +170,7 @@ footer .band { display: block; width: 100%; height: 50px; }
   .cols.rev > :first-child { order: 0; }
   .dial { grid-template-columns: repeat(2, 1fr); }
   .route, .signs, .field { grid-template-columns: repeat(2, 1fr); }
+  .shots { grid-template-columns: 1fr; } .feat { columns: 1; }
   .band-top .wrap { grid-template-columns: 1fr; } .band-top .what { text-align: left; }
 }
 </style>
@@ -170,6 +183,7 @@ footer .band { display: block; width: 100%; height: 50px; }
 </div></header>
 
 <main class="wrap">
+<nav class="nav"><a href="#menu" style="--c: var(--coral)">Choose your journey</a><a href="#wheel" style="--c: var(--teal)">At the wheel</a><a href="#groove" style="--c: var(--sage)">The groovebox</a><a href="#shelf" style="--c: var(--gold)">Your shelf</a><a href="#getting" style="--c: var(--night)">Getting there</a></nav>
 <div class="hero">
   <figure class="poster" style="margin:0">
     <div class="screen"><img class="px" src="guide/drive.gif" width="240" height="240" alt="Driving in Somewhere Else through the aurora, the painted desert, tulip fields, a refinery at night, a storm and more"></div>
@@ -187,11 +201,11 @@ footer .band { display: block; width: 100%; height: 50px; }
 
 <section>
   <div class="head"><h2>Points of interest</h2></div>
-  <div class="four"><article style="--c:var(--coral)"><div class="frame"><img class="px" src="guide/station_3.png" alt=""></div><div class="no">1</div><h3>Music for the open road</h3><p>Generative music across ten genres. Change station and speed to shape it.</p></article><article style="--c:var(--teal)"><div class="frame"><img class="px" src="guide/jam.png" alt=""></div><div class="no">2</div><h3>Play along</h3><p>The keys play over the song. Mute the generated leads and jam along.</p></article><article style="--c:var(--gold)"><div class="frame"><img class="px" src="guide/road_24.png" alt=""></div><div class="no">3</div><h3>Take the scenic route</h3><p>28 places, from stormy plains and tulip fields to lit-up refineries and the northern lights, in modernist pixel art.</p></article><article style="--c:var(--sage)"><div class="frame"><img class="px" src="guide/cover.png" alt=""></div><div class="no">4</div><h3>Roads less traveled</h3><p>Choose your road, collect keepsakes, and end with an album cover made from where you went. Every journey is different.</p></article><article style="--c:var(--sun)"><div class="frame"><img class="px" src="guide/freedrive.png" alt=""></div><div class="no">5</div><h3>Going nowhere in particular</h3><p>Play the free drive mode, with no story and no forks: choose a road and a station and keep driving as long as you like.</p></article><article style="--c:var(--night)"><div class="frame"><img class="px" src="guide/fourtrack.png" alt=""></div><div class="no">6</div><h3>Make your own mixtape</h3><p>Use the generative groovebox to build a four-track tape from any station's melody, bass, chords and drums, write your own loops, then take it to the road.</p></article></div>
+  <div class="four"><article style="--c:var(--coral)"><div class="frame"><img class="px" src="guide/station_3.png" alt=""></div><div class="no">1</div><h3>Music for the open road</h3><p>Generative music across ten genres. Change station and speed to shape it.</p></article><article style="--c:var(--teal)"><div class="frame"><img class="px" src="guide/jam.png" alt=""></div><div class="no">2</div><h3>Play along</h3><p>The keys play over the song. Mute the generated leads and jam along.</p></article><article style="--c:var(--gold)"><div class="frame"><img class="px" src="guide/road_24.png" alt=""></div><div class="no">3</div><h3>Take the scenic route</h3><p>28 places, from stormy plains and tulip fields to lit-up refineries and the northern lights, in modernist pixel art.</p></article><article style="--c:var(--sage)"><div class="frame"><img class="px" src="guide/cover.png" alt=""></div><div class="no">4</div><h3>Roads less traveled</h3><p>Choose your road, collect keepsakes, and end with an album cover made from where you went. Every journey is different.</p></article><article style="--c:var(--sun)"><div class="frame"><img class="px" src="guide/freedrive.png" alt=""></div><div class="no">5</div><h3>Nowhere in particular</h3><p>Play the free drive mode, with no story and no forks: choose a road and a station and keep driving as long as you like.</p></article><article style="--c:var(--night)"><div class="frame"><img class="px" src="guide/fourtrack.png" alt=""></div><div class="no">6</div><h3>Make your own mixtape</h3><p>Use the generative groovebox to build a four-track tape from any station's melody, bass, chords and drums, write your own loops, then take it to the road.</p></article></div>
 </section>
 
-<section style="--c: var(--coral)">
-  <div class="head"><h2>The main menu</h2><span class="side">Where to start</span></div>
+<section id="menu" style="--c: var(--coral)">
+  <div class="head"><h2>Choose your journey</h2><span class="side">The main menu</span></div>
   <table class="k">
     <tr><td><kbd>STORY</kbd></td><td>The road trip: eight tracks, the forks, the stories and the keepsakes, ending with your album. With a journey saved, choose to continue it or start a new one.</td></tr>
     <tr><td><kbd>DRIVE</kbd></td><td>Free drive: any road, any station, as long as you like. No story, no destination.</td></tr>
@@ -200,7 +214,7 @@ footer .band { display: block; width: 100%; height: 50px; }
   </table>
 </section>
 
-<section style="--c: var(--teal)">
+<section id="wheel" style="--c: var(--teal)">
   <div class="head"><h2>At the wheel</h2><span class="side">Story and free drive</span></div>
   <div class="info">
     <table class="k">
@@ -217,34 +231,80 @@ footer .band { display: block; width: 100%; height: 50px; }
       <tr><td><kbd>EDIT</kbd></td><td>Options: note lock, key lights, the chord on show</td></tr>
       <tr><td><kbd>HOME</kbd></td><td>The menu</td></tr>
     </table>
-    <div class="box" style="--c: var(--coral)"><h3>Getting there</h3>Install it from the <a href="https://thefirmwarehub.com/firmware/somewhereelse">Firmware Hub</a>, or download the latest <b>.fwsc</b> from the <a href="https://github.com/MammothCheese/somewhereelse/releases/latest">releases</a> and install it like any Felucca-family firmware for the FM-1. Or try it first, <a href="play.html">in your browser</a>. Free and open source (GPL-3.0).</div>
+    <div>
+      <div class="box" style="--c: var(--coral)"><h3>Free drive</h3>Turn <kbd>SELECT</kbd> to choose the road: the scenery fades into the next of the 28 places, and keeps going wherever you leave it. <kbd>ALGORITHM</kbd> changes the station, as on a story.</div>
+      <div class="box" style="--c: var(--gold)"><h3>Kept between drives</h3>Your journey is saved at every fork: pick <kbd>STORY</kbd>, then continue where you left off. Trinkets go on your shelf the moment you find them, and an album when you save it at the end of a journey. Each of the four tapes keeps its tracks, stations, loops, key and tempo. Free drive starts fresh every time.</div>
+    </div>
   </div>
 </section>
 
-<section style="--c: var(--sage)">
+<section id="groove" style="--c: var(--sage)">
   <div class="head"><h2>In the groovebox</h2><span class="side">GROOVE</span></div>
-  <p class="intro">The groovebox puts the radio stations in your hands. Mix a synthwave melody with a French house bassline, borrow drums from another station, or write something entirely your own. Generate new musical ideas, record loops and shape the sound with effects. When you're happy with your tape, take it out on the road.</p>
+  <p class="lead2">Make a tape for the road</p>
+  <p class="intro">Mix a synthwave melody with a French house bassline, generate new musical ideas or write your own loops. Shape each track with effects, then take your creation out on the road and watch the world go by.</p>
+  <div class="shots">
+    <figure><div class="frame" style="--c: var(--sage)"><img class="px" src="guide/groove_tape.png" alt="The groovebox: four tracks, each from a radio station"></div><figcaption>Four tracks, any station</figcaption></figure>
+    <figure><div class="frame" style="--c: var(--gold)"><img class="px" src="guide/groove_roll.png" alt="Writing chords on the piano roll"></div><figcaption>Write your own parts</figcaption></figure>
+    <figure><div class="frame" style="--c: var(--coral)"><img class="px" src="guide/groove_drums.png" alt="The drum machine: kick, snare, hat and clap over sixteen steps"></div><figcaption>Program the drums</figcaption></figure>
+  </div>
+  <ul class="feat">
+    <li>Melody, bass, chords and drums, each generated fresh</li>
+    <li>Instruments from any of the radio stations, mixed together</li>
+    <li>Four loops of your own on every track, played in or written</li>
+    <li>A piano roll and a sixteen-step drum machine</li>
+    <li>Your choice of key, mode and tempo</li>
+    <li>Filter, echo, drive and tape wobble</li>
+    <li>Four tapes to keep, and a road to play them on</li>
+  </ul>
   <div class="info">
     <table class="k">
-      <tr><td><kbd>SELECT</kbd></td><td>Choose a track, or the tape, key and mode at the top</td></tr>
-      <tr><td><kbd>ALGORITHM</kbd></td><td>Change it: the track's station, the tape, the key, the mode</td></tr>
-      <tr><td><kbd>PRESETS</kbd></td><td>The tempo</td></tr>
+      <tr><td><kbd>SELECT</kbd></td><td>Move between the tracks and the tape settings</td></tr>
+      <tr><td><kbd>ALGORITHM</kbd></td><td>Change the selected setting: a track's station, the tape, the key or the mode</td></tr>
+      <tr><td><kbd>PRESETS</kbd></td><td>Set the tempo</td></tr>
       <tr><td><kbd>PLAY</kbd></td><td>Play and pause</td></tr>
-      <tr><td><kbd>KNOB1</kbd></td><td>A new generated take of the track, written fresh each turn; turn back for the takes before</td></tr>
-      <tr><td><kbd>KNOB2</kbd></td><td>What the track plays: generated, or your loops A to D</td></tr>
+      <tr><td><kbd>KNOB1</kbd></td><td>Generate a new musical variation; turn back for the ones before</td></tr>
+      <tr><td><kbd>KNOB2</kbd></td><td>Switch between the generated music and your loops A to D</td></tr>
       <tr><td><kbd>KNOB3</kbd> <kbd>KNOB4</kbd></td><td>Filter and echo (<kbd>EDIT</kbd>: drive and tape wobble)</td></tr>
       <tr><td><kbd>ENV</kbd> <kbd>LFO</kbd> <kbd>ARP</kbd> <kbd>SEQ</kbd></td><td>Mute the melody, bass, chords, drums</td></tr>
       <tr><td><kbd>REC</kbd></td><td>Record four bars of what you play into the track</td></tr>
-      <tr><td><kbd>SAVE</kbd></td><td>Keep what the track plays now in one of its loops, A to D</td></tr>
-      <tr><td><kbd>SEL</kbd></td><td>The whole radio: every track from one station</td></tr>
-      <tr><td><kbd>GLO</kbd></td><td>Open the track</td></tr>
-      <tr><td><kbd>HOME</kbd></td><td>Take it to the road, or back to the title</td></tr>
+      <tr><td><kbd>SAVE</kbd></td><td>Keep what the track is playing in one of its loops, A to D</td></tr>
+      <tr><td><kbd>SEL</kbd></td><td>Set all four tracks to the same radio station</td></tr>
+      <tr><td><kbd>GLO</kbd></td><td>Open the track editor</td></tr>
+      <tr><td><kbd>HOME</kbd></td><td>Return to the title, or take your tape on the road</td></tr>
     </table>
     <div>
-      <div class="box" style="--c: var(--gold)"><h3>Inside a track</h3>The keys write notes at the cursor; <kbd>SELECT</kbd> moves it, <kbd>PRESETS</kbd> sets the length, <kbd>FX</kbd> leaves a rest. Every track starts locked in key, and the keys in key light up; <kbd>SEL</kbd> turns the lock off for this track. For drums, the white keys are the sixteen steps and the black keys the kick, snare, hat and clap; <kbd>PRESETS</kbd> copies the bar on. <kbd>ALGORITHM</kbd> changes the station, <kbd>GLO</kbd> goes back.</div>
+      <table class="k k2" style="--c: var(--gold)"><caption>Melody, bass and chords</caption>
+        <tr><td>The keys</td><td>Write a note at the cursor (again to remove it)</td></tr>
+        <tr><td><kbd>SELECT</kbd></td><td>Move the cursor</td></tr>
+        <tr><td><kbd>PRESETS</kbd></td><td>The note length</td></tr>
+        <tr><td><kbd>FX</kbd></td><td>Leave a rest</td></tr>
+        <tr><td><kbd>SEL</kbd></td><td>Lock to the key, or not (on to start; the keys in key light up)</td></tr>
+      </table>
+      <table class="k k2" style="--c: var(--coral)"><caption>Drums</caption>
+        <tr><td>White keys</td><td>The sixteen steps of the bar</td></tr>
+        <tr><td>Black keys</td><td>Choose kick, snare, hat or clap</td></tr>
+        <tr><td><kbd>SELECT</kbd></td><td>The bar, one to four</td></tr>
+        <tr><td><kbd>PRESETS</kbd></td><td>Copy the bar onto the next</td></tr>
+      </table>
+      <div class="box" style="--c: var(--teal)"><h3>In either editor</h3><kbd>ALGORITHM</kbd> changes the station, <kbd>REC</kbd> records, <kbd>GLO</kbd> goes back.</div>
       <div class="box" style="--c: var(--teal)"><h3>On the road</h3>Your tape plays instead of the radio. <kbd>ALGORITHM</kbd> changes the tape, <kbd>SELECT</kbd> the road, the mute buttons work as in the groovebox, and <kbd>HOME</kbd> brings you back.</div>
     </div>
   </div>
+</section>
+
+<section id="shelf" style="--c: var(--gold)">
+  <div class="head"><h2>Your shelf</h2><span class="side">SHELF</span></div>
+  <p class="intro">Every journey ends with an album, its cover made from the places you went. Make it yours with the knobs, then keep it on your shelf beside the trinkets you found on the way.</p>
+  <div class="shots">
+    <figure><div class="frame" style="--c: var(--gold)"><img class="px" src="guide/album_1.png" alt="An album cover from a journey"></div></figure>
+    <figure><div class="frame" style="--c: var(--coral)"><img class="px" src="guide/album_2.png" alt="An album cover from another journey"></div></figure>
+    <figure><div class="frame" style="--c: var(--teal)"><img class="px" src="guide/album_3.png" alt="An album cover from a third journey"></div></figure>
+  </div>
+</section>
+
+<section id="getting" style="--c: var(--night)">
+  <div class="head"><h2>Getting there</h2><span class="side">Free · Open source</span></div>
+  <div class="box" style="--c: var(--coral)">Install it from the <a href="https://thefirmwarehub.com/firmware/somewhereelse">Firmware Hub</a>, or download the latest <b>.fwsc</b> from the <a href="https://github.com/MammothCheese/somewhereelse/releases/latest">releases</a> and install it like any Felucca-family firmware for the FM-1. Or try it first, <a href="play.html">in your browser</a>. Free and open source (GPL-3.0).</div>
 </section>
 </main>
 

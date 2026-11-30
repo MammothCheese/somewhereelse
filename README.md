@@ -73,7 +73,7 @@ Pillow.
 
 ```sh
 ./build.sh                    # -> build/somewhere.fwsc
-./build.sh --release 1.5      # -> build/somewhere-1.5.fwsc
+./build.sh --release X.Y      # -> build/somewhere-X.Y.fwsc
 sh tests/run_tests.sh         # the platform tests
 CC=gcc tests/run_host.sh      # the game on your computer: build/host/somewhere.wav and screens
 ```
