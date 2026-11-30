@@ -14,11 +14,12 @@
 #ifndef ENG_POOL
 #define ENG_POOL                                 /* firmware: __attribute__((section(".pool"))) */
 #endif
-/* The engine runs at ENG_FS, half the FM-1's 44.1 kHz: the game doubles each sample on the way out (about half the
- * work, the very top of the sound softer). The tables (tools/music/gen_tables.py) are made at the same rate. Songs keep
- * their timing in 44.1 kHz samples; the engine scales it (e_spt, e_spb). */
+/* The engine runs at ENG_FS: the FM-1's own 44.1 kHz, the whole of the sound to the top (it ran at half, 22.05 kHz,
+ * the game doubling each sample on the way out: half the work, nothing above ~10 kHz). The tables
+ * (tools/music/gen_tables.py) are made at the same rate. Songs keep their timing in 44.1 kHz samples; at 22.05 the
+ * engine scales it (e_spt, e_spb). */
 #ifndef ENG_FS
-#define ENG_FS 22050
+#define ENG_FS 44100
 #endif
 #if ENG_FS == 22050
 #define INC_HZ 194783u                           /* phase per sample for 1 Hz (2^32 / ENG_FS) */
@@ -32,8 +33,9 @@
 #define INC_DHZ 9739u
 #define INC_16HZ 6087u
 #define SMP(x) (x)
-#define RV_SH 2
-#define RV_X 1
+#define RV_SH 1                                  /* the reverb every 2nd sample, 22.05 kHz, as it was at the half rate (every sample
+                                                 * would double its cost for tails no one hears the difference in) */
+#define RV_X 2
 #endif
 #define NV 24                                    /* voices (24 string buffers fit the FM-1's pool) */
 #define NVA 10                                   /* ... of which at most this many sound at once (the rest: the oldest gives way) */
@@ -133,6 +135,8 @@ typedef struct {
     const preset_t *p;
     int32_t vol, pl, pr, srev, scho, sdly, bend;
     uint8_t cut, cc7, cc10;
+    uint8_t hcut, tdrv, wob;                    /* a track's own high-pass, drive and tape wobble (CC 75, 76, 77: FOUR TRACK's knobs) */
+    int32_t bend0; uint32_t wl;                 /* (the bend as played, and the wobble's LFO: bend = bend0 + the wobble) */
     uint32_t tl;                                /* amp tremolo LFO */
     int32_t s[12];                              /* insert filter states */
     int32_t buf[BLK];
@@ -641,6 +645,7 @@ static uint32_t dl_w, dl_len;
 static int32_t dl_lp[2];
 #define CHO_N 2048
 static int16_t CHO[CHO_N] ENG_POOL;
+static uint32_t cho_n, wow_n;                   /* (sample counts: the LFOs step every 16) */
 static uint32_t cho_w, cho_lfo;
 #define WOW_N 2048
 static int16_t WOW[2][WOW_N] ENG_POOL;
@@ -768,6 +773,8 @@ static int32_t insert(track_t *T, int32_t x)
         x = mul15(x, 32768 - ((int32_t)p->trem_depth * (sine(T->tl) + 32768) >> 9));
     }
     if (T->cut < 127) { onepole(&T->s[4], x, ONEPOLE[T->cut]); onepole(&T->s[5], T->s[4], ONEPOLE[T->cut]); x = T->s[5]; }
+    if (T->hcut) { onepole(&T->s[9], x, ONEPOLE[T->hcut]); x -= T->s[9]; onepole(&T->s[10], x, ONEPOLE[T->hcut]); x -= T->s[10]; }
+    if (T->tdrv) { int32_t dr = 16 + T->tdrv / 2; if (x > 65535) x = 65535; else if (x < -65535) x = -65535; x = softclip(x * dr / 32) * 2; }
     return x;
 }
 
@@ -782,6 +789,9 @@ static void apply(const ev_t *e)
         case 7: T->vol = e->b * e->b * 2; break;
         case 10: T->pl = PAN_L[e->b]; T->pr = PAN_R[e->b]; break;
         case 74: T->cut = e->b; break;
+        case 75: T->hcut = e->b; break;
+        case 76: T->tdrv = e->b; break;
+        case 77: T->wob = e->b; break;
         case 91: T->srev = e->b * 258; break;
         case 93: T->scho = e->b * 258; break;
         case 94: T->sdly = e->b * 258; break;
@@ -789,12 +799,19 @@ static void apply(const ev_t *e)
         break;
     case 3: {
         int32_t v = ((int32_t)e->b << 7 | e->a) - 8192;
-        T->bend = v * T->p->bendr / 32;
+        T->bend0 = v * T->p->bendr / 32; T->bend = T->bend0;
         break;
     }
     }
 }
 
+void eng_trk_cc(int trk, int num, int val)       /* from the main loop: a track's control, now (a setting: one field written) */
+{
+    ev_t e;
+    if (trk < 0 || trk >= NTRK || !TR[trk].p) return;
+    e.tick = 0; e.type = 2; e.trk = (uint8_t)trk; e.a = (uint8_t)num; e.b = (uint8_t)val;
+    apply(&e);
+}
 void eng_live(int trk, int note, int vel)        /* from the main loop: a note on (vel > 0) or off, played next block */
 {
     uint32_t w = live_w;
@@ -825,11 +842,12 @@ int eng_song_play(const song_def_t *def)          /* a song from anywhere (the c
         for (j = 0; j < NPRESET; j++) if (eng_streq(PRESETS[j].name, S->tracks[i])) TR[i].p = &PRESETS[j];
         if (!TR[i].p) return -1;
         TR[i].vol = 100 * 100 * 2; TR[i].pl = PAN_L[64]; TR[i].pr = PAN_R[64]; TR[i].cut = 127;
+        TR[i].hcut = 0; TR[i].tdrv = 0; TR[i].wob = 0; TR[i].bend0 = 0; TR[i].bend = 0;
     }
     e_spt = ENG_FS == 44100 ? S->spt_q16 : S->spt_q16 / (44100u / ENG_FS);   /* (the song's timing is in 44.1 kHz samples) */
     e_spb = ENG_FS == 44100 ? S->spb : S->spb / (44100u / ENG_FS);
     dl_len = e_spb * ST->dly_q4 / 16;
-    if (dl_len >= DLY_MAX) dl_len = DLY_MAX - 1;
+    while (dl_len >= DLY_MAX) dl_len /= 2;       /* (longer than the line: half as long, still on the beat) */
     if (dl_len < 1) dl_len = 1;
     pump_k = 0;                                  /* ducking recovers over about half a beat */
     for (i = 0; i < 128; i++) if (T_SAMPLES[i] >= e_spb / 2) { pump_k = T_DECAY[i] >> 15; break; }
@@ -918,6 +936,7 @@ int eng_render(int16_t *out, uint32_t n)
         if (r > 2 * 65536) r = 2 * 65536;
         rate = (uint32_t)r;
     }
+    uint32_t act_trk = 0;                        /* (the tracks with a voice sounding this block: only they are mixed) */
     i = 0;
     while (i < n) {                              /* sample-accurate events: split the block at each one */
         uint32_t sp = s_pos + ((s_frac + i * rate) >> 16), seg = n - i, off = eng_trk_off;   /* sp: where the song is */
@@ -936,7 +955,7 @@ int eng_render(int16_t *out, uint32_t n)
             if (ovl_i < ovl_n && ev_sample(&ovl_ev[ovl_i]) - sp < es) es = ev_sample(&ovl_ev[ovl_i]) - sp;
             if (es < 1024u) { q = ((es << 16) + rate - 1u) / rate; if (q < 1u) q = 1u; if (q < seg) seg = q; }
         }
-        for (k = 0; k < NV; k++) if (V[k].on) render_voice(&V[k], TR[V[k].trk].buf + i, seg);
+        for (k = 0; k < NV; k++) if (V[k].on) { act_trk |= 1u << V[k].trk; render_voice(&V[k], TR[V[k].trk].buf + i, seg); }
         i += seg;
     }
     {
@@ -947,21 +966,29 @@ int eng_render(int16_t *out, uint32_t n)
     {
         /* per block: each track's gains with its volume folded in, and whether it needs its insert at all */
         static int32_t gl[NTRK], gr[NTRK], gv[NTRK], gc[NTRK], gd[NTRK];
-        static uint8_t ins[NTRK], pumped[NTRK];
+        static uint8_t ins[NTRK], pumped[NTRK], act[NTRK];
+        uint32_t na = 0, a;
         for (t = 0; t < S->ntr; t++) {
             track_t *T = &TR[t];
             const preset_t *p = T->p;
             gl[t] = mul15(T->vol, T->pl); gr[t] = mul15(T->vol, T->pr);
             gv[t] = mul15(T->vol, T->srev); gc[t] = mul15(T->vol, T->scho); gd[t] = mul15(T->vol, T->sdly);
-            ins[t] = p->drive || p->cab || (p->trem_depth && p->kind != K_FM) || T->cut < 127;
+            ins[t] = p->drive || p->cab || (p->trem_depth && p->kind != K_FM) || T->cut < 127 || T->hcut || T->tdrv;
+            if (T->wob) {                       /* (its wobble: a slow wander of pitch, with a little flutter, for the next block) */
+                T->wl += 7u * INC_DHZ * BLK;
+                T->bend = T->bend0 + ((sine(T->wl) * (int32_t)T->wob) >> 15) + ((sine(T->wl * 9u) * (int32_t)T->wob) >> 18);
+            } else T->bend = T->bend0;
             pumped[t] = ST->pump && p->kind != K_KIT;
+            if ((act_trk >> t) & 1u) act[na++] = (uint8_t)t;
         }
         for (i = 0; i < n; i++) {
             int32_t L = 0, R = 0, rs = 0, cs = 0, ds = 0, g = 32768;
             if ((int32_t)i == pa) pump_env = 32767;
             if (ST->pump) { g = 32768 - (pump_env * ST->pump >> 8); pump_env = mul15s(pump_env, pump_k); }
-            for (t = 0; t < S->ntr; t++) {
-                int32_t x = TR[t].buf[i];
+            for (a = 0; a < na; a++) {
+                int32_t x;
+                t = act[a];
+                x = TR[t].buf[i];
                 if (ins[t]) x = insert(&TR[t], x);
                 if (x > 65535) x = 65535; else if (x < -65535) x = -65535;
                 if (pumped[t]) x = mul15s(x, g);
@@ -982,9 +1009,15 @@ int eng_render(int16_t *out, uint32_t n)
         int32_t L = ml[i], R = mr[i];
         /* chorus */
         if (ST->clvl) {
+            static int32_t c1a, c1b, c2a, c2b;   /* (the two taps' delays at the last 16-sample step and the next: eased between) */
             CHO[cho_w] = (int16_t)clamp16(scho[i]);
-            cho_lfo += (uint32_t)ST->crate * INC_DHZ;
-            int32_t d1 = (SMP(500) << 16) + sine(cho_lfo) * ST->cdepth * SMP(2), d2 = (SMP(500) << 16) + sine(cho_lfo + 0x80000000u) * ST->cdepth * SMP(2);
+            if (!(cho_n & 15u)) {
+                cho_lfo += (uint32_t)ST->crate * INC_DHZ * 16u;
+                c1a = c1b; c2a = c2b;
+                c1b = (SMP(500) << 16) + sine(cho_lfo) * ST->cdepth * SMP(2); c2b = (SMP(500) << 16) + sine(cho_lfo + 0x80000000u) * ST->cdepth * SMP(2);
+            }
+            int32_t d1 = c1a + (int32_t)(((int64_t)(c1b - c1a) * (int32_t)(cho_n & 15u)) >> 4), d2 = c2a + (int32_t)(((int64_t)(c2b - c2a) * (int32_t)(cho_n & 15u)) >> 4);
+            cho_n++;
             L += frac_read(CHO, CHO_N - 1, cho_w, d1) * (ST->clvl * eng_cho >> 8) >> 7;
             R += frac_read(CHO, CHO_N - 1, cho_w, d2) * (ST->clvl * eng_cho >> 8) >> 7;
             cho_w = (cho_w + 1) & (CHO_N - 1);
@@ -1018,14 +1051,19 @@ int eng_render(int16_t *out, uint32_t n)
         /* tape wow and flutter */
         if (ST->wow || ST->flutter || eng_wow) {
             WOW[0][wow_w] = (int16_t)clamp16(L); WOW[1][wow_w] = (int16_t)clamp16(R);
-            wow_l1 += 55u * INC_DHZ; wow_l2 += 65u * INC_DHZ;
-            int32_t d = (SMP(700) << 16) + sine(wow_l1) * (ST->wow + eng_wow) * SMP(2) + sine(wow_l2) * ST->flutter / (2 / SMP(2));
+            static int32_t wa, wb;
+            if (!(wow_n & 15u)) {
+                wow_l1 += 55u * INC_DHZ * 16u; wow_l2 += 65u * INC_DHZ * 16u;
+                wa = wb; wb = (SMP(700) << 16) + sine(wow_l1) * (ST->wow + eng_wow) * SMP(2) + sine(wow_l2) * ST->flutter / (2 / SMP(2));
+            }
+            int32_t d = wa + (int32_t)(((int64_t)(wb - wa) * (int32_t)(wow_n & 15u)) >> 4);
+            wow_n++;
             L = frac_read(WOW[0], WOW_N - 1, wow_w, d); R = frac_read(WOW[1], WOW_N - 1, wow_w, d);
             wow_w = (wow_w + 1) & (WOW_N - 1);
         }
         /* lo-fi: sample-and-hold, bits */
-        if (ST->hold > 1) {
-            if (m_holdn++ % ST->hold == 0) { m_hold[0] = L; m_hold[1] = R; }
+        if (ST->hold > 1) {                     /* (its value at 22.05 kHz: twice as many samples at the full rate) */
+            if (m_holdn++ % (ST->hold * (44100u / ENG_FS) / 2u) == 0) { m_hold[0] = L; m_hold[1] = R; }
             L = m_hold[0]; R = m_hold[1];
         }
         if (ST->bits < 16) {

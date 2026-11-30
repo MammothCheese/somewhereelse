@@ -86,8 +86,10 @@ static inline int32_t au_knee(int32_t v)         /* a soft ceiling: above 24576 
 static volatile int32_t ring_vol;               /* the roadside telephone, 0..256 (0 = silent) */
 static uint32_t ring_t, ring_p1, ring_p2, ring_p3;
 static int16_t au_buf[2u * 256u];
+#if ENG_FS != 44100
 static int16_t au_hist[2][8];                   /* the engine's last eight samples, each side (the doubling's filter) */
 static uint32_t au_hp;
+#endif
 static void amb_render(int32_t *out, uint32_t n);   /* (the scene's room tone: below) */
 
 static void app_audio(int32_t *out, uint32_t n)
@@ -100,6 +102,10 @@ static void app_audio(int32_t *out, uint32_t n)
     if (n > 256u) n = 256u;
     if (!au_mute) {
         int32_t g = au_gain * au_lvl >> 8;
+#if ENG_FS == 44100
+        if (!eng_render(au_buf, n)) au_done = 1;   /* the engine at the FM-1's own rate: its samples as they are */
+        for (i = 0; i < n; i++) { out[2u * i] += au_knee(au_buf[2u * i] * g >> 8); out[2u * i + 1u] += au_knee(au_buf[2u * i + 1u] * g >> 8); }
+#else
         uint32_t m = (n + 1u) / 2u;             /* the engine works at half the rate: each sample kept, and one made between each pair
                                                  * by a half-band filter (eight around it: flat to ~8 kHz, the mirror images above 11 kHz
                                                  * 45 dB down at 17 kHz - was the halfway point, -3 dB at 8 kHz, images -18 dB). Three
@@ -119,6 +125,7 @@ static void app_audio(int32_t *out, uint32_t n)
             out[4u * i] += au_knee(mid[0] * g >> 8); out[4u * i + 1u] += au_knee(mid[1] * g >> 8);
             if (2u * i + 1u < n) { out[4u * i + 2u] += au_knee(v[0] * g >> 8); out[4u * i + 3u] += au_knee(v[1] * g >> 8); }
         }
+#endif
     }
     if (ring_vol) {                             /* a bell: two partials struck 20 times a second, 2 s on, 4 s off */
         int32_t v = ring_vol;
@@ -2084,7 +2091,7 @@ static void lp_poll(void)                       /* the looper: four bars recorde
 }
 /* each piece's level, so the stations sound about as loud as each other: measured over 32 s of each (tools/station_levels.py),
  * on the full range, what a small speaker plays (above 300 Hz) and the upper mids (above 1 kHz), averaged; 256 = as made */
-static const uint16_t CM_LVL[NCM] = {169, 307, 425, 256, 137, 256, 256, 253, 357, 318, 256, 256, 378, 256, 256, 340, 256};
+static const uint16_t CM_LVL[NCM] = {167, 285, 483, 212, 163, 256, 256, 216, 428, 342, 256, 256, 411, 256, 256, 307, 256};
 static void play_song_after(uint32_t st)
 {
     cur_st = st;

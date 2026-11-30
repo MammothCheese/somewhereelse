@@ -37,6 +37,7 @@ int eng_render(int16_t *out, uint32_t n);       /* stereo interleaved Q15, n fra
 
 /* the game's hooks */
 int eng_song_play_ovl(const song_def_t *def, const ev_t *ev, uint32_t n, uint32_t mask);   /* tracks (bits) replaced by ev */
+void eng_trk_cc(int trk, int num, int val);    /* a track's control (CC), set now */
 void eng_live(int trk, int note, int vel);      /* a note from the keys (vel 0 = off), played at the next block */
 extern volatile int32_t eng_mute_trk;           /* the song's notes on this track are not started (-1 none) */
 extern volatile uint32_t eng_tick;              /* where the song is, in ticks (480 a beat) */
