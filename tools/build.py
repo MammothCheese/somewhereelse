@@ -55,15 +55,15 @@ SDK_SHA256 = {
 }
 
 BOARD = "fm1"                       # fm1 (default) or smk37: BOARD env or --board
-BOARD_PREFIX = {"fm1": "FM-1_95", "smk37": "SMK-37 Pro_95"}   # identity: prefix + IDENT_MINOR (fixed: 957)
+BOARD_PREFIX = {"fm1": "FM-1_202", "smk37": "SMK-37 Pro_202"}   # identity: prefix + IDENT_MINOR (fixed: 2020)
 BOARD_DEFS = {"fm1": [], "smk37": ["-DBOARD_SMK37=1"]}
 MODELS = {"pro": "SMK-37 Pro", "elite": "SMK-37 Elite", "mke": "MKE-P37"}   # smk37: one keyboard, three names
 DATA_FAMILY = "SOMEWHR"              # the SMK store's owner tag (store.h): 1..7 of A-Z 0-9. Your fork: your own
 SCREEN_NAME = "SOMEWHERE"              # the update loader's screen (FM-1, ldr_screen.c): the name and its colour (RGB565)
 SCREEN_COLOUR = 0xEA70              # faded neon pink, #EC4E80
-IDENT_MINOR = "7"                   # Somewhere Else is FM-1_957 for every build: the 9N families are all in use
-                                    # (950-952 and 960-963 are your other firmwares), 953-959 are free
-PRODUCT = "FM-1_957"
+IDENT_MINOR = "0"                   # Somewhere Else is FM-1_2020 for every build, dev and release (its Firmware Hub identity;
+                                    # was FM-1_957). The update loader keeps its own ota-FM-1_900
+PRODUCT = "FM-1_2020"
 VERSION = None                      # APP_VER for release builds
 
 
@@ -300,7 +300,7 @@ def mmio_check():
 def main():
     global PRODUCT, VERSION, BOARD, APP_SLOT
     ap = argparse.ArgumentParser()
-    ap.add_argument("--release", metavar="X.Y", help="release build: identity FM-1_957, version string X.Y")
+    ap.add_argument("--release", metavar="X.Y", help="release build: identity FM-1_2020, version string X.Y")
     ap.add_argument("--board", choices=sorted(BOARD_PREFIX), default=None,
                     help="target board: fm1 (default) or smk37 (default: $BOARD, else fm1)")
     ap.add_argument("--model", choices=sorted(MODELS), default=None,
@@ -326,7 +326,7 @@ def main():
         m = re.fullmatch(r"(\d)\.(\d)(\.\d)?(-[A-Za-z0-9]+)?", a.release)
         if not m:
             raise SystemExit(f"--release {a.release}: use X.Y, X.Y.Z or X.Y-suffix, one digit each")
-        PRODUCT = BOARD_PREFIX[BOARD] + IDENT_MINOR   # (the version lives in the text, the identity stays 957)
+        PRODUCT = BOARD_PREFIX[BOARD] + IDENT_MINOR   # (the version lives in the text, the identity stays 2020)
         VERSION = m[1] + "." + m[2] + (m[3] or "")
         name = f"somewhere-{a.release}{suffix}.fwsc"
     fm1pkg_make.SDK = a.sdk

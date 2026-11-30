@@ -1,0 +1,11 @@
+{
+  "what": "A road trip with a soundtrack that writes itself. Tune into generative music across ten genres as you drive, play through the story, wander without a destination, or compose your own tapes with the generative groovebox. No music theory required, just an ear for what you like.",
+  "author": "MammothCheese",
+  "kinds": [
+    "other"
+  ],
+  "image": "docs/card/card_2.png",
+  "cheat": "https://mammothcheese.github.io/somewhereelse/guide.html",
+  "color": "#EE7A5E",
+  "sounds": "own"
+}

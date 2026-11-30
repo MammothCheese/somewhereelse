@@ -58,7 +58,7 @@ road and PLAY to take it. On the album cover, KNOB1 to KNOB4 set its colour, lig
 ## Installing
 
 Download `somewhere-X.Y.fwsc` from the Releases and install it as any Felucca-family firmware (the Firmware Hub, or
-`python3 tools/fm1_install.py somewhere-X.Y.fwsc` over USB-MIDI). **Package identity: `FM-1_957`.**
+`python3 tools/fm1_install.py somewhere-X.Y.fwsc` over USB-MIDI). **Package identity: `FM-1_2020`.**
 
 ## Building
 
