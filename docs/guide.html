@@ -149,6 +149,7 @@ kbd { font: 700 12px var(--sans); letter-spacing: 1px; background: var(--ink); c
 .four h3 { font: 400 19px/1.15 var(--disp); margin: 16px 0 6px; }
 .four p { font-size: 17px; line-height: 1.45; color: var(--sub); margin: 0; }
 @media (max-width: 860px) { .four { grid-template-columns: repeat(2, 1fr); } }
+.intro { font: 19px/1.5 var(--serif); color: var(--sub); margin: -4px 0 22px; max-width: 820px; }
 footer { background: #111; color: #A99F8E; font: 14px/1.5 var(--sans); margin-top: 40px; }
 footer .wrap { padding: 22px 24px 30px; }
 footer .band { display: block; width: 100%; height: 50px; }
@@ -186,7 +187,7 @@ footer .band { display: block; width: 100%; height: 50px; }
 
 <section>
   <div class="head"><h2>Points of interest</h2></div>
-  <div class="four"><article style="--c:var(--coral)"><div class="frame"><img class="px" src="guide/station_3.png" alt=""></div><div class="no">1</div><h3>A soundtrack that generates itself</h3><p>Generative music across ten genres. Change station and speed to shape it.</p></article><article style="--c:var(--teal)"><div class="frame"><img class="px" src="guide/jam.png" alt=""></div><div class="no">2</div><h3>A road trip you can jam along to</h3><p>The keys play over the song. Mute the generated leads and create your own.</p></article><article style="--c:var(--gold)"><div class="frame"><img class="px" src="guide/road_24.png" alt=""></div><div class="no">3</div><h3>A beautifully stylised world</h3><p>28 places, from stormy plains and tulip fields to lit-up refineries and the northern lights, in modernist pixel art.</p></article><article style="--c:var(--sage)"><div class="frame"><img class="px" src="guide/cover.png" alt=""></div><div class="no">4</div><h3>A different journey every time</h3><p>Choose your road, collect keepsakes, and end with an album cover made from where you went.</p></article><article style="--c:var(--sun)"><div class="frame"><img class="px" src="guide/freedrive.png" alt=""></div><div class="no">5</div><h3>A free drive mode with no destination</h3><p>No story, no forks: choose a road and a station and keep driving as long as you like.</p></article><article style="--c:var(--night)"><div class="frame"><img class="px" src="guide/fourtrack.png" alt=""></div><div class="no">6</div><h3>A generative groovebox</h3><p>Build a four-track tape from any station's melody, bass, chords and drums, write your own loops, then take it to the road.</p></article></div>
+  <div class="four"><article style="--c:var(--coral)"><div class="frame"><img class="px" src="guide/station_3.png" alt=""></div><div class="no">1</div><h3>Music for the open road</h3><p>Generative music across ten genres. Change station and speed to shape it.</p></article><article style="--c:var(--teal)"><div class="frame"><img class="px" src="guide/jam.png" alt=""></div><div class="no">2</div><h3>Play along</h3><p>The keys play over the song. Mute the generated leads and jam along.</p></article><article style="--c:var(--gold)"><div class="frame"><img class="px" src="guide/road_24.png" alt=""></div><div class="no">3</div><h3>Take the scenic route</h3><p>28 places, from stormy plains and tulip fields to lit-up refineries and the northern lights, in modernist pixel art.</p></article><article style="--c:var(--sage)"><div class="frame"><img class="px" src="guide/cover.png" alt=""></div><div class="no">4</div><h3>Roads less traveled</h3><p>Choose your road, collect keepsakes, and end with an album cover made from where you went. Every journey is different.</p></article><article style="--c:var(--sun)"><div class="frame"><img class="px" src="guide/freedrive.png" alt=""></div><div class="no">5</div><h3>Going nowhere in particular</h3><p>Play the free drive mode, with no story and no forks: choose a road and a station and keep driving as long as you like.</p></article><article style="--c:var(--night)"><div class="frame"><img class="px" src="guide/fourtrack.png" alt=""></div><div class="no">6</div><h3>Make your own mixtape</h3><p>Use the generative groovebox to build a four-track tape from any station's melody, bass, chords and drums, write your own loops, then take it to the road.</p></article></div>
 </section>
 
 <section style="--c: var(--coral)">
@@ -221,7 +222,8 @@ footer .band { display: block; width: 100%; height: 50px; }
 </section>
 
 <section style="--c: var(--sage)">
-  <div class="head"><h2>In the groovebox</h2><span class="side">GROOVE, on the title</span></div>
+  <div class="head"><h2>In the groovebox</h2><span class="side">GROOVE</span></div>
+  <p class="intro">The groovebox puts the radio stations in your hands. Mix a synthwave melody with a French house bassline, borrow drums from another station, or write something entirely your own. Generate new musical ideas, record loops and shape the sound with effects. When you're happy with your tape, take it out on the road.</p>
   <div class="info">
     <table class="k">
       <tr><td><kbd>SELECT</kbd></td><td>Choose a track, or the tape, key and mode at the top</td></tr>
