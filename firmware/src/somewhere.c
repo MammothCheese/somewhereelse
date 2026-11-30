@@ -2091,7 +2091,7 @@ static void lp_poll(void)                       /* the looper: four bars recorde
 }
 /* each piece's level, so the stations sound about as loud as each other: measured over 32 s of each (tools/station_levels.py),
  * on the full range, what a small speaker plays (above 300 Hz) and the upper mids (above 1 kHz), averaged; 256 = as made */
-static const uint16_t CM_LVL[NCM] = {165, 278, 386, 209, 150, 256, 256, 220, 407, 590, 256, 256, 349, 256, 256, 340, 256};
+static const uint16_t CM_LVL[NCM] = {165, 278, 386, 246, 150, 256, 256, 220, 407, 590, 256, 256, 349, 256, 256, 340, 256};
 static void play_song_after(uint32_t st)
 {
     cur_st = st;

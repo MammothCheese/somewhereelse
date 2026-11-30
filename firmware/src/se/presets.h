@@ -168,7 +168,8 @@ static const preset_t PRESETS[] = {
     /* ---- americana (country, reworked) */
     {.name = "fingerpick", .kind = K_PLUCK, .bright = 150, .damp = 240, .stiff = 90, .pick = 60, .mute = 40,
      .cab = CAB_BODY, .level = 220},
-    {.name = "steel_swell", .kind = K_SUB, .wave = W_SAW, .nosc = 2, .detune = 1, .a = 76, .d = 90, .s = 230, .r = 80,
+    {.name = "steel_swell", .kind = K_SUB, .wave = W_SAW, .nosc = 2, .detune = 1, .a = 70,   /* (attack ~0.43 s: was 76, ~0.72 s) */
+     .d = 90, .s = 230, .r = 80,
      .cut = 80, .res = 20, .ktrk = 64, .vrate = 45, .vdepth = 3, .vdelay = 72, .bendr = 2, .mono = 1, .level = 120},
     /* ---- plain leads: a piano (the hammer's brightness falling away) and a soft, straight tone (no vibrato, no glide) */
     {.name = "piano", .kind = K_PLUCK, .bright = 70, .damp = 236, .stiff = 190, .pick = 28, .mute = 150,   /* (a struck string: soft, acoustic) */

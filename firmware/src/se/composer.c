@@ -368,8 +368,8 @@ static const station_t STATIONS[17] = {
         {"string_pad", 58, 70, 50, 50, 0, 0, 0}, {"brass", 111, 40, 40, 0, 60, 0, 0}}, 4, 67, 86, PL_HOUSE, 6},   /* (the brass up: the lead) */
     {"trap", 2580480u, 18900u, 4, {{"kit808", 106, 64, 15, 0, 0, 0, 0}, {"808", 100, 64, 0, 0, 0, 0, 0}, {"deep_lead", 100, 64, 40, 0, 40, 0, 0},   /* (the lead deep: a bass lead, two octaves under the old bell) */
         {"air", 48, 72, 90, 60, 0, 0, 0}}, 2, 55, 74, PL_TRAP, 6},
-    {"americana", 4300800u, 31500u, 5, {{"brush", 80, 64, 50, 0, 0, 0, 0}, {"country_bass", 96, 64, 0, 0, 0, 0, 0}, {"fingerpick", 100, 46, 55, 0, 0, 5, 6},
-        {"steel_swell", 63, 84, 90, 0, 50, 0, 0}, {"air", 40, 64, 90, 40, 0, 0, 0}}, 3, 66, 82, PL_AMER, 6},
+    {"americana", 4300800u, 31500u, 5, {{"brush", 80, 64, 50, 0, 0, 0, 0}, {"country_bass", 96, 64, 0, 0, 0, 0, 0}, {"fingerpick", 89, 46, 55, 0, 0, 5, 6},
+        {"steel_swell", 67, 84, 90, 0, 50, 0, 0}, {"air", 40, 64, 90, 40, 0, 0, 0}}, 3, 66, 82, PL_AMER, 6},
     {"surf", 2315815u, 16962u, 5, {{"surfkit", 104, 64, 40, 0, 0, 0, 0}, {"pick_bass", 98, 64, 0, 0, 0, 0, 0}, {"surf_rhythm", 82, 30, 90, 0, 0, 0, 0},
         {"surf_gtr", 73, 72, 100, 0, 30, 0, 0}, {"farfisa", 56, 96, 60, 0, 0, 0, 0}}, 3, 59, 79, PL_SURF, 6},
     /* not a radio station: the slow ambient piece for nights (radio.py's ambient), the musical memory's "at night" */
