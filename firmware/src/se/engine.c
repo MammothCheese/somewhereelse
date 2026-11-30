@@ -282,6 +282,12 @@ static void render_fm(voice_t *v, int32_t *out, uint32_t n)
                 v->idx2 = mul30(v->idx2, T_DECAY16[p->idx2_d]);
                 v->fmI2 = ((int32_t)(((int64_t)p->idx2 * 64 * v->idx2) >> 30) * vi / 191) * 1304 >> 6;
             }
+            if (v->note > 84) {                 /* key scaling: above C6 the brightness eases off (5 % a semitone, to a quarter) - top notes
+                                                 * mellower, as real mallets and pianos are, not harsher */
+                int32_t ks = 256 - ((int32_t)v->note - 84) * 13;
+                if (ks < 64) ks = 64;
+                v->fmI = v->fmI * ks >> 8; v->fmI2 = v->fmI2 * ks >> 8;
+            }
             {   /* (no overtones past the top: the brightness held where the highest that matter would fold back, as they did on
                  * the high bells - Carson's rule, half as much again. An index of 1 radian is fmI 20860.) */
                 uint32_t room = 0x80000000u - (v->inc[0] < 0x80000000u ? v->inc[0] : 0x7FFFFFFFu);
@@ -501,7 +507,12 @@ static void render_drum(voice_t *v, int32_t *out, uint32_t n)
             v->e1 = mul30(v->e1, T_DECAY[dc]);
             int32_t e = v->e1;
             if (v->dtype == D_SHAKE && t < SMP(260u)) e = mul30(e, (int32_t)t * (ONE30 / SMP(260)));
-            if (v->dtype == D_RIDE) { v->dp1 += 3400u * INC_HZ; hp = hp / 2 + sine(v->dp1) / 5; }
+            if (v->dtype == D_RIDE) {           /* the ride's bell: two clashing partials, a quick ping - it was one steady 3.4 kHz sine
+                                                 * ringing as long as the cymbal: a smoke alarm on every eighth note (TIDELINE's choruses) */
+                v->dp1 += 3400u * INC_HZ; v->dp2 += 5137u * INC_HZ;
+                v->e2 = mul30(v->e2, T_DECAY[55]);   /* (~0.12 s) */
+                hp = hp / 2 + mul30((sine(v->dp1) + sine(v->dp2)) / 14, v->e2);
+            }
             uint8_t L = v->dtype == D_CRASH || v->dtype == D_RIDE ? K->cr_lvl : v->dtype == D_SHAKE ? 70 : K->h_lvl;
             s = mul30(hp, e) * L >> 7;
             if (v->e1 < (ONE30 >> 12)) v->on = 0;

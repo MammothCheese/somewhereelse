@@ -1773,7 +1773,8 @@ static void zone_tables(void)
 static void zone_strip(uint32_t y0, int32_t x0)  /* this strip: darker the further from the road ahead */
 {
     uint32_t x, y;
-    if (zone <= 0) return;
+    if (zone <= 0 || 1) return;                 /* (no longer drawn: the window stays as it is however long you play - the zone
+                                                 * keeps only its touch more reverb) */
     for (y = 0; y < cv_h; y++) {
         uint32_t vy = zone_vy[(y0 + y) % 240u];
         for (x = 0; x < cv_w; x++) {
@@ -1797,13 +1798,14 @@ enum { POP_NONE, POP_TIP, POP_MENU, POP_FOUND, POP_OPTS };
 static uint32_t pop_on, pop_sel, tut_i, tut_off, tut_t, tut_use, tut_notes;
 static uint32_t menu_n = 2, keep_view, found_t, opts_paused;         /* HOME's menu: its options (3 on a story run: the keepsakes too); the keepsakes up close */
 static int32_t tut_kv[4];                       /* (the knobs turned while a tip is up) */
-static const uint8_t TIP_USES[5] = {3, 2, 3, 1, 2};   /* goes at the control before a tip takes itself away */
-#define NTIP 5u                                 /* (the knobs: found by playing, no tip) */
+static const uint8_t TIP_USES[6] = {3, 2, 3, 1, 1, 2};   /* goes at the control before a tip takes itself away */
+#define NTIP 6u                                 /* (the knobs: found by playing, no tip) */
 static const char *const TIP[NTIP][3] = {
     {"PRESETS: YOUR SPEED", "THE SONG'S BPM FOLLOWS IT", ""},
     {"ALGORITHM: THE STATION", "MORE ARE FOUND ON THE ROAD", ""},
     {"FX: THE MELODY OUT", "THEN PLAY IT ON THE KEYS", ""},
-    {"REC: LOOP FOUR BARS OF KEYS", "RADIO FLASHES TO COUNT IN", "REC AGAIN TURNS IT OFF"},
+    {"REC: LOOP 4 BARS OF KEYS", "RADIO FLASHES TO COUNT IN", "REC AGAIN TURNS IT OFF"},
+    {"NOTES ALWAYS PLAY IN KEY", "THE LIT KEYS ARE IN KEY", "EDIT TO TURN THEM OFF"},
     {"SEQ ENV LFO ARP GLO", "EACH MUTES A PART", ""}};
 static void pop_draw(uint32_t y0, int32_t x0)   /* the pop-up's panel, into this strip */
 {
@@ -2138,7 +2140,7 @@ static void dash_live(uint32_t y0)              /* the dashboard's displays, int
         cv_rect(107, 177 + oy, opt_chord ? 125 : 100, 27, mix565(RGB(8, 8, 8), RGB(60, 150, 140), (int32_t)(lit * lit / 256u)));
     }
     for (k = 0; k < 16; k++)                     /* speedometer */
-        if ((uint32_t)k < spd * 16u / 85u) cv_rect(CAB_SEG[k][0] - 1, CAB_SEG[k][1] - 1 + oy, 4, 4, C_VFD);
+        if ((uint32_t)k < spd * 16u / 90u) cv_rect(CAB_SEG[k][0] - 1, CAB_SEG[k][1] - 1 + oy, 4, 4, C_VFD);
     b[0] = (char)(spd >= 10u ? '0' + spd / 10u % 10u : ' '); b[1] = (char)('0' + spd % 10u); b[2] = 0;
     seven(40, 188 + oy, 14, b, C_VFD);
     for (k = 0; k < 6; k++)                      /* fuel */
@@ -3727,12 +3729,12 @@ static void pol_draw(uint32_t y0, int32_t ox)  /* the Polaroid: the road, small,
     const je_t *J = &JE[je_i % JE_N];
     const uint16_t TABLE = RGB(46, 36, 32), GRAIN = RGB(52, 41, 36), FRAME = RGB(244, 242, 236), INK = RGB(60, 56, 70);
     int32_t oy = -(int32_t)y0, r, x;
-    const int32_t fx = 38, fy = 12, fw = 164, fh = 164, px = 48, py = 22, pw = 144, ph = 118;
+    const int32_t fx = 50, fy = 8, fw = 140, fh = 138, px = 60, py = 18, pw = 120, ph = 98;   /* (smaller than it was: room for three lines under it) */
     cv_rect(ox, oy, 240, 240, TABLE);
     for (r = 0; r < 240; r += 9) cv_rect(ox, r + oy, 240, 1, GRAIN);
     cv_rect(fx + 4 + ox, fy + 5 + oy, fw, fh, RGB(26, 20, 18));                 /* its shadow */
     cv_rect(fx + ox, fy + oy, fw, fh, FRAME);
-    for (r = 0; r < ph; r++) {                  /* the road, from its picture: 240 x 200 of it into 144 x 118 */
+    for (r = 0; r < ph; r++) {                  /* the road, from its picture: 240 x 200 of it into 120 x 98 */
         int32_t y = py + r, sy = 34 + r * 200 / ph, cy = y + oy;
         if (cy < 0 || cy >= (int32_t)cv_h) continue;
         for (x = 0; x < pw; x++) {
@@ -3742,7 +3744,7 @@ static void pol_draw(uint32_t y0, int32_t ox)  /* the Polaroid: the road, small,
         }
     }
     {   const char *nm = ROAD_NICE[J->env % NENV];   /* its name, written in the margin */
-        cv_tmix(120 - text_w(&FONT_I, nm) / 2 + ox, py + ph + 10 + oy, &FONT_I, nm, INK, 256); }
+        cv_tmix(120 - text_w(&FONT_I, nm) / 2 + ox, py + ph + 5 + oy, &FONT_I, nm, INK, 256); }
 }
 static void je_build(void)                      /* lay out a page: its lines a beat at a time (and its choice) */
 {
@@ -3781,7 +3783,7 @@ static void je_show(void)                       /* a story's page: the place's c
         band_lines = A->tlines; band_w = A->tw; txt_x = A->tx; txt_y = A->ty; road_text_colours(A->tlight);
     } else {                                    /* the Polaroid: the lines under it */
         pol_on = 1; load_bg(BG_ENV0 + J->env % NENV);
-        band_lines = 3u; band_w = 212; txt_x = 14; txt_y = 182;   /* (two lines of the 17 px serif and the "more" mark fit under it) */
+        band_lines = 3u; band_w = 212; txt_x = 14; txt_y = 154;   /* (three lines of the 17 px serif and the "more" mark fit under it: it went off the foot at 182) */
         c_road_txt = RGB(250, 244, 230); c_road_dim = RGB(150, 140, 136);
     }
     je_build();
@@ -3893,7 +3895,7 @@ static void mid_road(void)                      /* half way along: perhaps somet
     ev_on = 1;
     scene_go(id, 1);
 }
-static char album_txt[RUN_LEN + 2u][48], album_how[RUN_LEN][112];   /* (each track, and how it was heard) */
+static char album_txt[RUN_LEN + 2u][48];        /* (each track, and the station it was heard on most) */
 static void album_show(void)                    /* the tape, as an album: the roads you took, the songs they wrote */
 {
     uint32_t i, rows = 0;
@@ -3904,25 +3906,14 @@ static void album_show(void)                    /* the tape, as an album: the ro
     ntl = 0; npage = 0; page_now = 0; ch_sel = 0;
     put_s(album_txt[0], "Somewhere Else: the tape");
     wrap_count(album_txt[0], band_w, 1, 1, 0, &rows);
-    for (i = 0; i < album_n; i++) {
-        q = put_u(album_txt[i + 1u], i + 1u); q = put_s(q, ". "); q = put_s(q, ROAD_NAME[album[i].env % NENV]);
-        q = put_s(q, ", "); put_s(q, ST_NAME[album[i].station % NSTATIONS]);
+    for (i = 0; i < album_n; i++) {             /* each track, and the station it was heard on most - no more than that (the shelf keeps
+                                                 * the notes and the breakdown) */
+        const tape_t *tp = &album[i];
+        uint32_t k, best = tp->station % NSTATIONS;
+        for (k = 0; k < NSTATIONS; k++) if (tp->pct[k] > tp->pct[best]) best = k;
+        q = put_u(album_txt[i + 1u], i + 1u); q = put_s(q, ". "); q = put_s(q, ROAD_NAME[tp->env % NENV]);
+        q = put_s(q, ", "); put_s(q, ST_NAME[best]);
         wrap_count(album_txt[i + 1u], band_w, 1, 2, 0, &rows);
-        {   /* how it was heard: the stations by their share of the song, the notes you played over each */
-            const tape_t *tp = &album[i];
-            uint32_t used = 0, n, k, best;
-            q = album_how[i];
-            for (n = 0; n < NSTATIONS; n++) {
-                best = NSTATIONS;
-                for (k = 0; k < NSTATIONS; k++) if (!((used >> k) & 1u) && tp->pct[k] && (best == NSTATIONS || tp->pct[k] > tp->pct[best])) best = k;
-                if (best == NSTATIONS) break;
-                used |= 1u << best;
-                if (n) q = put_s(q, ", ");
-                q = put_s(q, ST_NAME[best]); q = put_s(q, " "); q = put_u(q, tp->pct[best]); q = put_s(q, "%");
-                if (tp->notes[best]) { q = put_s(q, " ("); q = put_u(q, tp->notes[best]); q = put_s(q, tp->notes[best] == 1u ? " note)" : " notes)"); }
-            }
-            if (q != album_how[i]) wrap_count(album_how[i], band_w, 1, 0, 0, &rows);
-        }
     }
     if (!ntl) tl_push("", 0, 0, 0, 1, &rows);
     npage = tl[ntl - 1].page;
@@ -4414,6 +4405,9 @@ static void drive_tick(uint32_t dt)             /* the leg: environments and eve
                     bend_ms = drive_ms + 3000u + (h >> 8) % 5000u;
                 }
             }
+            if (env_cur == ENV_TUNNEL) { curve_tgt = 0; curve_q8 = 0; }   /* (the tunnel: dead straight from the moment it's there - its
+                                                 * light at the end is the picture's, and a bend brought in from the road before
+                                                 * left it off the road while it eased out) */
             if (curve_q8 < curve_tgt * 256) { curve_q8 += step; if (curve_q8 > curve_tgt * 256) curve_q8 = curve_tgt * 256; }
             else if (curve_q8 > curve_tgt * 256) { curve_q8 -= step; if (curve_q8 < curve_tgt * 256) curve_q8 = curve_tgt * 256; }
             curve_px = curve_q8 / 256;
@@ -4448,7 +4442,8 @@ static void drive_tick(uint32_t dt)             /* the leg: environments and eve
             else if (r == 8u) scene_go(SC_WEDDING_DEDICATION, 1);
             else road_scene(ENC[r - 2u]);
         }
-        if (drive_ms >= t_lm && (strange_lvl() < 3u || zone_on)) t_lm = drive_ms + 5000u;   /* (no landmarks before the fourth road, nor in the zone) */
+        if (drive_ms >= t_lm && (strange_lvl() < 3u || zone_on || play_mode != MODE_STORY)) t_lm = drive_ms + 5000u;   /* (no landmarks before the fourth road, nor in the zone, nor
+                                                                                                                  * off the story: free drive and the groovebox keep to ordinary roads) */
         if (drive_ms >= t_lm) {
             uint32_t kind = 1u + hash2(fm1_ms, 11u) % 8u;
             t_lm = drive_ms + (SE_TOUR ? 7000u + hash2(fm1_ms, 13u) % 5000u : 25000u + (7u - strange_lvl()) * 9000u + hash2(fm1_ms, 13u) % 20000u);   /* (rarer early, then every 25-45 s) */
@@ -4502,7 +4497,7 @@ static void drive_tick(uint32_t dt)             /* the leg: environments and eve
             uint32_t lvl = strange_lvl();
             if (zone_on && drive_ms >= pr_next) pr_next = drive_ms + 4000u;   /* (in the zone: nothing new by the road) */
             if (drive_ms >= pr_next && !wash_ph && env_cur != ENV_TUNNEL && lvl >= 2u) {   /* (none on the first two roads) */
-                uint32_t h = hash2(drive_ms * 3u + 7u, fm1_ms), want_odd = hash2(h, run_k * 7u + 3u) % 100u < (lvl >= 3u ? (lvl - 2u) * 18u : 0u), j, kind = RS_TREE;
+                uint32_t h = hash2(drive_ms * 3u + 7u, fm1_ms), want_odd = play_mode == MODE_STORY && hash2(h, run_k * 7u + 3u) % 100u < (lvl >= 3u ? (lvl - 2u) * 18u : 0u), j, kind = RS_TREE;
                 static const uint8_t ODD[10] = {RS_RING, RS_BLOCKS, RS_NEEDLE, RS_STONES, RS_CHAIR, RS_CUBE, RS_CASSETTE, RS_BED, RS_FLOORLAMP, RS_TV},
                                      PLAIN[8] = {RS_TREE, RS_HOUSE, RS_SIGN, RS_COW, RS_HORSE, RS_WINDMILL, RS_MAILBOX, RS_DEADTREE};
                 pr_next = drive_ms + (lvl == 2u ? 40000u + h % 20000u : 20000u + (7u - lvl) * 4000u + h % 25000u);   /* (sparse at first, then every 20-45 s) */
@@ -4762,18 +4757,19 @@ static void app_main(void)
         midi_in();                              /* (MIDI notes in: onto the keys, before anything reads them) */
         batt_poll();
         e = fm1_enc_take(ENC_SELECT);
-        {   /* HOME held for a second and a half, anywhere: the sound's timing readout, across the top, on or off */
-            static uint32_t hh_t0, hh_done;
+        {   /* HOME held for five seconds, anywhere: the sound's timing readout, across the top, on or off */
+            static uint32_t hh_t0, hh_down, hh_done;
             if (fm1_in.buttons & (1u << BTN_HOME)) {
-                if (!hh_t0) hh_t0 = now | 1u;
-                if (!hh_done && now - hh_t0 >= 1500u) { perf_on ^= 1u; hh_done = 1; full_redraw = 1; }
-            } else { hh_t0 = 0; hh_done = 0; }
+                if (!hh_down) { hh_down = 1; hh_t0 = now; }   /* (was now | 1: on an even millisecond that started the hold a millisecond
+                                                               * in the future, now - hh_t0 wrapped, and a tap toggled the readout) */
+                if (!hh_done && now - hh_t0 >= 5000u) { perf_on ^= 1u; hh_done = 1; full_redraw = 1; }   /* (five seconds: never by accident) */
+            } else { hh_down = 0; hh_done = 0; }
         }
         {   /* (a tool for testing) OCT+ held for three seconds: the song jumps to its last bars - on a story run, then the
              * braking, the story, the fork */
-            static uint32_t dev_t0, dev_done;
+            static uint32_t dev_t0, dev_down, dev_done;
             if (fm1_in.buttons & (1u << BTN_OCT_UP)) {
-                if (!dev_t0) dev_t0 = now | 1u;
+                if (!dev_down) { dev_down = 1; dev_t0 = now; }   /* (as HOME's hold: now | 1 let a tap skip the song) */
                 if (!dev_done && now - dev_t0 >= 3000u && gmode == G_DRIVE && cur_def && !band_on && !fade_ph && !paused) {
                     uint32_t to = cur_def->end_tick > 3u * BAR ? cur_def->end_tick - 3u * BAR : 0u;
                     if (to > eng_tick) eng_seek_tick = (int32_t)(to / BAR * BAR);
@@ -4782,7 +4778,7 @@ static void app_main(void)
                     printf("%6u ms  (dev) skip to the end of the song\n", (unsigned)now);
 #endif
                 }
-            } else { dev_t0 = 0; dev_done = 0; }
+            } else { dev_down = 0; dev_done = 0; }
         }
         {   /* the drive's two knobs, as everywhere: SELECT is where (free drive: the road), ALGORITHM is what plays (the station;
              * FOUR TRACK's tape). From here on, on the road, e is ALGORITHM's turn - the radio, its tip, its "tune in" all read
@@ -4824,7 +4820,7 @@ static void app_main(void)
                 kv[0] = kv[1] = kv[2] = kv[3] = 0;
             }
             for (q = 0; q < 4; q++) if (kv[q]) { knob_k = (uint32_t)q; knob_t = now | 1u; tut_kv[q] += kv[q] < 0 ? -kv[q] : kv[q]; }
-            thr += kv[0]; if (thr < 0) thr = 0; if (thr > 75) thr = 75;   /* 0 (stopped: no music) to 75 mph */
+            thr += kv[0]; if (thr < 0) thr = 0; if (thr > 90) thr = 90;   /* 0 (stopped: no music) to 90 mph (was 75: about 20 bpm more at the top) */
             djf += kv[1] * 8; if (djf < -127) djf = -127; if (djf > 127) djf = 127;
             if (djf > -8 && djf < 8) djf = 0;    /* (a notch in the middle: open) */
             echo += kv[2] * 8; if (echo < 0) echo = 0; if (echo > 255) echo = 255;
@@ -4881,7 +4877,8 @@ static void app_main(void)
                         for (q = 0; q < 27u; q++) if (((nn & ~tut_notes) >> q) & 1u) tut_use++;
                         break;
                 case 3: pass_b = 1u << BTN_REC; if (b & pass_b) tut_use++; break;
-                case 4: for (q = 0; q < 5u; q++) { pass_b |= 1u << MIX_BTN[q]; if (b & (1u << MIX_BTN[q])) tut_use++; } break;
+                case 4: pass_b = 1u << BTN_EDIT; if (b & pass_b) tut_use++; break;   /* (the note lock and the lights: EDIT's options open, the tip goes) */
+                case 5: for (q = 0; q < 5u; q++) { pass_b |= 1u << MIX_BTN[q]; if (b & (1u << MIX_BTN[q])) tut_use++; } break;
                 }
                 tut_notes = nn; tut_kv[0] = tut_kv[1] = tut_kv[2] = tut_kv[3] = 0;
                 if (tut_use >= TIP_USES[tut_i % NTIP] || now - tut_t >= 10000u) {   /* (used, or left ten seconds: away by itself) */ pop_on = 0; tut_i++; tut_t = now; full_redraw = 1; }

@@ -54,7 +54,12 @@ static ftape_t tape;
 static tnote_t *tp_nt(uint32_t t) { uint32_t s = tape.slot[t]; return s ? tape.usr[t][(s - 1u) % 4u] : tape.gen[t]; }   /* what track t plays */
 static uint8_t *tp_n(uint32_t t) { uint32_t s = tape.slot[t]; return s ? &tape.nu[t][(s - 1u) % 4u] : &tape.ng[t]; }
 static uint32_t tp_cap(uint32_t t) { return tape.slot[t] ? TP_USER : TP_GEN; }
-static uint32_t tp_index, tp_pos = 3u, tp_lock = 1u, tp_glow;   /* which tape; what's chosen (0 TAPE, 1 KEY, 2 MODE, 3-6 the tracks); the in-key lock */
+static uint32_t tp_index, tp_pos = 3u, tp_lockt[4] = {1, 1, 1, 1}, tp_glow;   /* which tape; what's chosen (0 TAPE, 1 KEY, 2 MODE, 3-6 the tracks);
+                                                 * each track's in-key lock (on, unless turned off in its editor) */
+static uint32_t tp_keys_trk(void);
+#define tp_lock (tp_lockt[tp_keys_trk()])        /* (the lock of the track the keys are playing) */
+static uint32_t tp_hist[4][8], tp_hn[4];      /* each track's earlier takes (their seeds): KNOB1 back goes through them */
+static uint32_t tp_savem, tp_save_sel;          /* SAVE's menu: the take into loop A-D */
 static uint32_t tp_mute, tp_paused, tp_fxalt, tp_menu, tp_menu_sel, tp_msg_t;   /* the mutes (bits); paused; KNOB3/4's other jobs; HOME's menu */
 static char tp_msg[24];                         /* (a knob's word, at the foot, a moment) */
 static int32_t tp_wob;                          /* tape wobble (KNOB4's other job) */
@@ -122,6 +127,7 @@ static void tp_add(uint32_t t, uint32_t s, uint32_t len, uint32_t p, uint32_t v)
 }
 static void tp_del(uint32_t t, uint32_t i) { tp_nt(t)[i] = tp_nt(t)[(*tp_n(t)) - 1u]; (*tp_n(t))--; }
 static void tp_gen_into(uint32_t t);
+static void tp_restyle(uint32_t t, uint32_t st, uint32_t kit);
 static void tp_gen(uint32_t t)                  /* (into the generated part, whatever the track's playing) */
 {
     uint8_t s = tape.slot[t];
@@ -172,6 +178,206 @@ static void tp_gen_into(uint32_t t)
         }
         tp_add(t, s, len, (uint32_t)p, v->b);
     }
+    tp_restyle(t, st, kit);
+}
+
+/* ---- the groovebox's own generator: KNOB1 doesn't pick from a list, it writes a new part. Each station has its
+ * players' habits - where in the bar its bass, chords and drums like to land (a weight for each sixteenth, 0-9; a 9 on
+ * the drums always plays), how busy they get, how long they hold, which notes the bass reaches for, how its chords are
+ * voiced and broken - and every turn rolls a new part from them: a bar, then the four as AAAA, ABAB, AAAB or ABAC, each
+ * B and C the A with a few hits moved. The notes come from the tape's chords, so whatever comes up, it fits. (One turn
+ * in eight: the part as the station plays it on the radio. The melodies, as before: the station's own.) */
+typedef struct {
+    const char *bw; uint8_t bmin, bmax, bleg, pr, po, p5, p3, pn, ps;   /* bass: weights, hits, % held, R O 5 3 approach step */
+    const char *cw; uint8_t cmin, cmax, carp, cext, csus;               /* chords: weights, hits, % broken, % sevenths, % held */
+    const char *kw, *sw, *hw; uint8_t kmin, kmax, hmin, hmax, ghost, ohat, fill;   /* drums */
+    const char *aw; uint8_t amin, amax;                                 /* the drumless stations' fourth instrument */
+} tp_style_t;
+static const tp_style_t TP_STYLE[NSTATIONS] = {
+    {"9353935393539353", 6, 14, 40, 6, 5, 2, 1, 1, 0,  "9113511371135113", 1, 6, 35, 30, 80,                     /* AFTERGLOW */
+     "9101710191017101", "0000900000009001", "7373737373737373", 2, 5, 6, 16, 20, 25, 50,  0, 0, 0},
+    {"3171517131715173", 4, 9, 30, 6, 4, 3, 1, 2, 1,   "2161716121617161", 2, 6, 10, 90, 25,                     /* VELOUR */
+     "9000900090009000", "0000900000009000", "3373337333733373", 4, 6, 4, 12, 10, 60, 40,  0, 0, 0},
+    {"9102030161020301", 2, 5, 90, 7, 3, 2, 0, 1, 1,   "9000000050000000", 1, 2, 30, 40, 95,                     /* UNDERPASS */
+     "9013013061030103", "0000000090000000", "9595959595959595", 2, 5, 8, 16, 10, 10, 50,  0, 0, 0},
+    {"9000500070005000", 2, 6, 50, 6, 1, 5, 2, 3, 2,   "5353535353535353", 4, 10, 70, 15, 40,                    /* PORCH LIGHT */
+     "9000100070001000", "0000900000009000", "5252525252525252", 1, 3, 4, 10, 30, 0, 40,   0, 0, 0},
+    {"9373737393737373", 4, 12, 30, 6, 3, 3, 2, 2, 2,  "2252225222522252", 2, 8, 20, 10, 30,                     /* TIDELINE */
+     "9010301090103010", "0000900000009003", "8585858585858585", 2, 5, 6, 16, 15, 10, 60,  0, 0, 0},
+    {"7979797979797979", 8, 16, 20, 5, 6, 2, 0, 1, 0,  "5151515151515151", 1, 8, 40, 20, 60,                     /* RIVIERA */
+     "9000900090009000", "0000900000009000", "3737373737373737", 4, 6, 4, 16, 10, 40, 40,  0, 0, 0},
+    {"9000000030000000", 1, 2, 100, 6, 2, 3, 2, 0, 1,  "9000000040000000", 1, 2, 40, 60, 100,                    /* FAR FIELD */
+     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                                                       "7131513171315131", 2, 6},
+    {"9010302050103020", 2, 6, 60, 6, 2, 3, 2, 3, 2,   "8020301060203010", 1, 4, 25, 95, 70,                     /* DAYDREAM */
+     "9000003090100000", "0000900000009000", "6262626262626262", 2, 4, 4, 10, 40, 5, 30,   0, 0, 0},
+    {"8686868686868686", 8, 16, 15, 5, 5, 4, 2, 1, 1,  "9000000060000000", 1, 2, 30, 30, 100,                    /* OBSERVATORY */
+     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                                                       "9797979797979797", 8, 16},
+    {"9030603090306030", 2, 8, 70, 5, 3, 4, 3, 1, 2,   "9030503070305030", 1, 6, 60, 20, 50,                     /* PARALLAX */
+     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                                                       "8585858585858585", 6, 14},
+};
+static uint32_t tg_x;
+static uint32_t tg_r(uint32_t n) { tg_x = tg_x * 1103515245u + 12345u; return n ? (tg_x >> 12) % n : 0u; }
+static uint32_t tg_cnt(uint32_t m) { uint32_t c = 0; while (m) { c += m & 1u; m >>= 1; } return c; }
+static uint32_t tg_add1(const char *w, uint32_t m)   /* one more hit, where the station likes them */
+{
+    uint32_t s, tot = 0, r;
+    for (s = 0; s < 16u; s++) if (!((m >> s) & 1u)) tot += (uint32_t)(w[s] - '0');
+    if (!tot) return m;
+    r = tg_r(tot);
+    for (s = 0; s < 16u; s++) if (!((m >> s) & 1u)) { uint32_t q = (uint32_t)(w[s] - '0'); if (r < q) return m | 1u << s; r -= q; }
+    return m;
+}
+static uint32_t tg_rhythm(const char *w, uint32_t lo, uint32_t hi, int force9, int first)   /* a bar's hits: a mask of sixteenths */
+{
+    uint32_t m = 0, s, n = lo + tg_r(hi - lo + 1u), k;
+    if (first && w[0] != '0') m |= 1u;
+    if (force9) for (s = 0; s < 16u; s++) if (w[s] == '9') m |= 1u << s;
+    for (k = 0; k < 24u && tg_cnt(m) < n; k++) m = tg_add1(w, m);
+    return m;
+}
+static uint32_t tg_mutate(const char *w, uint32_t m, uint32_t keep)   /* a few hits moved (never the ones in keep) */
+{
+    uint32_t k, n = 1u + tg_r(2), s;
+    for (k = 0; k < n; k++) {
+        uint32_t c = tg_cnt(m & ~keep);
+        if (c) { uint32_t pick = tg_r(c); for (s = 0; s < 16u; s++) if (((m & ~keep) >> s) & 1u) { if (!pick) { m &= ~(1u << s); break; } pick--; } }
+        m = tg_add1(w, m);
+    }
+    return m;
+}
+static uint32_t tg_len(uint32_t m, uint32_t s, uint32_t held)   /* to the next hit if held, else a short one */
+{
+    uint32_t L = 1;
+    if (!held) return 1u + tg_r(2);
+    while (s + L < 16u && !((m >> (s + L)) & 1u)) L++;
+    return L;
+}
+static int32_t tp_near(int32_t pc, int32_t c) { return c - 6 + pc12(pc - (c - 6)); }   /* pc, in the octave nearest c */
+static int32_t tp_root_of(uint32_t bi, int32_t lo) { return tp_near((int32_t)tape.key + pc12(tp_arc()->pr[bi % 4u].off), lo + 5); }
+static uint32_t tp_chord_of(uint32_t bi, int32_t c, uint32_t sev, int32_t *out)   /* bar bi's chord, in key, close around c */
+{
+    int32_t rem, d = tp_deg_of((int32_t)tape.key + pc12(tp_arc()->pr[bi % 4u].off), &rem), k;
+    uint32_t n = sev ? 4u : 3u;
+    for (k = 0; k < (int32_t)n; k++) out[k] = tp_near(tp_pitch_of(d + 2 * k), c);
+    isort(out, n);
+    return n;
+}
+static void tp_restyle(uint32_t t, uint32_t st, uint32_t kit)
+{
+    const tp_style_t *S = &TP_STYLE[st % NSTATIONS];
+    uint32_t i, n = *tp_n(t), bi, s, form, vsum = 0, vn = 0, vs;
+    uint32_t mA, mB, mC, bar_m[4];
+    int32_t lo = 127, sum = 0, c, snare = 38;
+    uint32_t n38 = 0, n39 = 0;
+    static const uint8_t FORM[4][4] = {{0, 0, 0, 0}, {0, 1, 0, 1}, {0, 0, 0, 1}, {0, 1, 0, 2}};
+    tg_x = tape.seed[t] * 2654435761u + 0x9E37u + t * 40503u;
+    if (t == TT_MEL || tg_r(8) == 0u) return;   /* (the station's own, one turn in eight; and every melody) */
+    if (t == TT_DRUM && !kit && !S->aw) return;
+    if (t == TT_DRUM && kit && !S->kw) return;
+    for (i = 0; i < n; i++) {
+        const tnote_t *q = &tp_nt(t)[i];
+        if (q->p < lo) lo = q->p;
+        sum += q->p; vsum += q->v; vn++;
+        if (q->p == 38) n38++;
+        if (q->p == 39) n39++;
+    }
+    if (n39 > n38) snare = 39;
+    c = n ? sum / (int32_t)n : (t == TT_BASS ? 40 : 62);
+    if (!n) lo = t == TT_BASS ? 36 : 55;
+    vs = vn ? vsum / vn : 96u;                 /* (as loud as the station plays it: DAYDREAM's soft, AFTERGLOW's not) */
+    if (vs < 40u) vs = 40u;
+    #define TG_V(v) ((uint32_t)((v) * vs / 100u > 127u ? 127u : (v) * vs / 100u))
+    *tp_n(t) = 0;
+    form = tg_r(4);
+    if (t == TT_DRUM && kit) {
+        uint32_t km[3], sm[3], hm[3], k, row, fill = tg_r(100) < S->fill, ghost = tg_r(100) < S->ghost ? 1u + tg_r(3) : 0u, ohat = tg_r(100) < S->ohat;
+        uint32_t keepk = 0, keeps = 0;
+        for (s = 0; s < 16u; s++) { if (S->kw[s] == '9') keepk |= 1u << s; if (S->sw[s] == '9') keeps |= 1u << s; }
+        km[0] = tg_rhythm(S->kw, S->kmin, S->kmax, 1, 1);
+        sm[0] = tg_rhythm(S->sw, tg_cnt(keeps), tg_cnt(keeps) + tg_r(2), 1, 0);
+        hm[0] = tg_rhythm(S->hw, S->hmin, S->hmax, 0, 0);
+        for (k = 1; k < 3u; k++) { km[k] = tg_mutate(S->kw, km[0], keepk); sm[k] = sm[0]; hm[k] = tg_r(2) ? tg_mutate(S->hw, hm[0], 0) : hm[0]; }
+        for (bi = 0; bi < 4u; bi++) {
+            uint32_t f = FORM[form][bi], last = bi == 3u && fill;
+            for (row = 0; row < 3u; row++) {
+                uint32_t m = row == 0u ? km[f] : row == 1u ? sm[f] : hm[f];
+                for (s = 0; s < 16u; s++) {
+                    if (!((m >> s) & 1u)) continue;
+                    if (last && s >= 12u && row != 0u) continue;
+                    if (row == 0u) tp_add(t, bi * 16u + s, 1, 36, TG_V(s % 4u ? 92u : 118u));
+                    else if (row == 1u) tp_add(t, bi * 16u + s, 1, (uint32_t)snare, TG_V(110u));
+                    else tp_add(t, bi * 16u + s, 1, ohat && s % 4u == 2u && (s / 2u) % 2u ? 46u : 42u, TG_V(s % 4u == 0u ? 84u : s % 2u ? 52u : 68u));
+                }
+            }
+            for (k = 0; k < ghost; k++) { uint32_t gs = 1u + 2u * tg_r(8); if (!((sm[f] >> gs) & 1u) && !(last && gs >= 12u)) tp_add(t, bi * 16u + gs, 1, (uint32_t)snare, TG_V(38u)); }
+            if (last) { uint32_t from = tg_r(2) ? 12u : 14u; for (s = from; s < 16u; s++) tp_add(t, bi * 16u + s, 1, (uint32_t)snare, TG_V(60u + (s - 12u) * 18u)); }
+        }
+        return;
+    }
+    if (t == TT_BASS) {                         /* the bass: a rhythm, and for each hit a role on the bar's chord */
+        uint8_t role[3][16];
+        uint32_t tot = S->pr + S->po + S->p5 + S->p3 + S->pn + S->ps, k, held = tg_r(100) < S->bleg;
+        int32_t oct = tg_r(4) == 0u ? 12 : 0;  /* (now and then: the line an octave up) */
+        if (lo + oct > 52) oct = 0;
+        mA = tg_rhythm(S->bw, S->bmin, S->bmax, 0, 1); mB = tg_mutate(S->bw, mA, 1u); mC = tg_mutate(S->bw, mA, 1u);
+        bar_m[0] = mA; bar_m[1] = mB; bar_m[2] = mC;
+        for (k = 0; k < 3u; k++)
+            for (s = 0; s < 16u; s++) {
+                uint32_t r = tg_r(tot ? tot : 1u), q = 0;
+                static const uint8_t ORDER[6] = {0, 1, 2, 3, 4, 5};
+                const uint8_t W[6] = {S->pr, S->po, S->p5, S->p3, S->pn, S->ps};
+                for (q = 0; q < 6u; q++) { if (r < W[ORDER[q]]) break; r -= W[ORDER[q]]; }
+                if (q == 4u && s < 12u) q = 0;      /* (the approach: only at the end of the bar) */
+                role[k][s] = (uint8_t)(s == 0u ? 0u : q > 5u ? 0u : q);
+                if (k == 0u && s == 0u) role[k][s] = 0;
+            }
+        for (bi = 0; bi < 4u; bi++) {
+            uint32_t f = FORM[form][bi], m = bar_m[f];
+            int32_t r = tp_root_of(bi, lo) + oct, rn = tp_near(tp_root_of(bi + 1u, lo) + oct, r);
+            for (s = 0; s < 16u; s++) {
+                int32_t pch;
+                if (!((m >> s) & 1u)) continue;
+                switch (role[f][s]) {
+                case 1: pch = r + 12; break;
+                case 2: pch = tp_shift(r, 4); break;
+                case 3: pch = tp_shift(r, 2); break;
+                case 4: pch = tp_shift(rn, rn > r ? -1 : 1); break;
+                case 5: pch = tp_shift(r, tg_r(2) ? 1 : -1); break;
+                default: pch = r;
+                }
+                tp_add(t, bi * 16u + s, tg_len(m, s, held), (uint32_t)pch, TG_V(s % 4u == 0u ? 108u : 90u));
+            }
+        }
+        return;
+    }
+    {   /* the chords, or a drumless station's figure: struck, held, or broken - up, down, both ways or at random */
+        const char *w = t == TT_CHORD ? S->cw : S->aw;
+        uint32_t lo_n = t == TT_CHORD ? S->cmin : S->amin, hi_n = t == TT_CHORD ? S->cmax : S->amax;
+        uint32_t broken = t != TT_CHORD || tg_r(100) < S->carp, sev = tg_r(100) < S->cext, held = t != TT_CHORD ? tg_r(2) : tg_r(100) < S->csus;
+        uint32_t dir = tg_r(4), span = t != TT_CHORD && tg_r(2) ? 2u : 1u, push = t == TT_CHORD && !broken && tg_r(3) == 0u;
+        int32_t cc = c + ((int32_t)tg_r(3) - 1) * 4;   /* (the voicing: a little higher or lower than the station's) */
+        mA = tg_rhythm(w, lo_n, hi_n, 0, 1); mB = tg_mutate(w, mA, 1u); mC = tg_mutate(w, mA, 1u);
+        bar_m[0] = mA; bar_m[1] = mB; bar_m[2] = mC;
+        for (bi = 0; bi < 4u; bi++) {
+            int32_t ch_n[8], nx[4];
+            uint32_t m = bar_m[FORM[form][bi]], nn = tp_chord_of(bi, cc, sev, ch_n), ai = 0, k, tot;
+            (void)tp_chord_of(bi + 1u, cc, sev, nx);
+            if (span == 2u) for (k = 0; k < nn; k++) ch_n[nn + k] = ch_n[k] + 12;
+            tot = nn * span;
+            if (push && bi < 3u && tg_r(2)) m |= 1u << 14;   /* (the next chord, an eighth early) */
+            for (s = 0; s < 16u; s++) {
+                uint32_t len;
+                if (!((m >> s) & 1u)) continue;
+                len = tg_len(m, s, held);
+                if (broken) {
+                    uint32_t idx = dir == 0u ? ai % tot : dir == 1u ? tot - 1u - ai % tot : dir == 2u ? (ai % (2u * tot - 2u) < tot ? ai % (2u * tot - 2u) : 2u * tot - 2u - ai % (2u * tot - 2u)) : tg_r(tot);
+                    tp_add(t, bi * 16u + s, len, (uint32_t)ch_n[idx % tot], TG_V(ai % tot == 0u ? 100u : 84u));
+                    ai++;
+                } else for (k = 0; k < nn; k++) tp_add(t, bi * 16u + s, len, (uint32_t)(push && s == 14u ? nx[k] : ch_n[k]), TG_V(s % 4u == 0u ? 96u : 86u));
+            }
+        }
+    }
+    #undef TG_V
 }
 
 /* ---- the tape as a song the engine loops: four tracks and the keys (the melody's instrument), built in tick order */
@@ -247,6 +453,8 @@ static void tape_load(void) { if (slot_load(tp_index % TAPE_N, &tape, sizeof tap
 static void tape_open(void)                     /* FOUR TRACK, from the title */
 {
     tape_load();
+    tp_lockt[0] = tp_lockt[1] = tp_lockt[2] = tp_lockt[3] = 1;   /* (every track locked in key, to start) */
+    tp_hn[0] = tp_hn[1] = tp_hn[2] = tp_hn[3] = 0; tp_savem = 0;
     tape_on = 1; tape_view = 0; tape_sel = 0; tp_pos = 3; tape_kv[0] = tape_kv[1] = tape_kv[2] = tape_kv[3] = 0; tape_alg = 0; tape_pre = 0;
     tp_mute = 0; tp_paused = 0; tp_menu = 0; au_gain = 230; tp_held = 0;
     tp_play();
@@ -275,6 +483,7 @@ static void tp_switch(int32_t d)                /* TAPE: the next tape (this one
     tape_save();
     tp_index = (tp_index + TAPE_N + (d > 0 ? 1u : TAPE_N - 1u)) % TAPE_N;
     tape_load();
+    tp_hn[0] = tp_hn[1] = tp_hn[2] = tp_hn[3] = 0;   /* (another tape: its own takes) */
     tp_mute = 0;
     tp_play();
 }
@@ -332,14 +541,22 @@ static void tp_glow_set(uint32_t want)
     for (k = 0; k < 27u; k++) if (((want ^ tp_glow) >> k) & 1u) fm1_led_key_glow(KEY_LED(k), (int)((want >> k) & 1u));
     tp_glow = want;
 }
-static void tp_glow_keys(void)                  /* (each pass, in FOUR TRACK) */
+static uint32_t tp_keys_trk(void)
 {
-    uint32_t k, want = 0;
-    if (tape_on && tape_view && !tp_is_kit(tape_sel % 4u)) {
+    uint32_t t = tp_rec ? tp_rec_trk % 4u : tape_sel % 4u;
+    if (!tp_rec && !tape_view && (tp_pos < 3u || tp_is_kit(t))) t = TT_MEL;
+    return t;
+}
+static void tp_glow_keys(void)                  /* (each pass, in FOUR TRACK) the keys in key, lit - on every screen, locked or not (not
+                                                 * over the drum machine, whose keys show its steps) */
+{
+    uint32_t k, want = 0, t = tp_keys_trk();
+    if (tape_on && !(tape_view && tp_is_kit(tape_sel % 4u)) && !(tp_rec && tp_is_kit(t))) {
+        int32_t oct = tape_view ? tp_oct : sg.oct;
         for (k = 0; k < 27u; k++) {
-            int32_t p = KEY_LO + (int32_t)k + 12 * tp_oct, rem;
+            int32_t p = KEY_LO + (int32_t)k + 12 * oct, rem;
             (void)tp_deg_of(p, &rem);
-            if (!tp_lock || rem == 0) want |= 1u << k;
+            if (rem == 0) want |= 1u << k;
         }
     }
     tp_glow_set(want);
@@ -474,9 +691,15 @@ static void tp_knobs(int fx_only)               /* KNOB3, KNOB4: filter and echo
         else { tp_wob += tape_kv[3] * 4; if (tp_wob < 0) tp_wob = 0; if (tp_wob > 60) tp_wob = 60; eng_wow = tp_wob; tp_say_n("WOBBLE ", tp_wob * 100 / 60); }
     }
     if (tp_pos < 3u && !tape_view) fx_only = 1;  /* (TAPE, KEY or MODE chosen: KNOB1 and 2 leave the tracks alone) */
-    if (!fx_only && tape_kv[0]) {               /* KNOB1: a new generated part (once, however far it's turned) */
+    if (!fx_only && tape_kv[0] > 0) {           /* KNOB1 on: a new generated part (once, however far it's turned) - the one before kept */
+        uint32_t k;
+        if (tp_hn[t] == 8u) { for (k = 0; k < 7u; k++) tp_hist[t][k] = tp_hist[t][k + 1u]; tp_hn[t] = 7u; }
+        tp_hist[t][tp_hn[t]++] = tape.seed[t];
         tape.seed[t] = tape.seed[t] * 1103515245u + 12345u + fm1_ms;
         tp_gen(t); tape.slot[t] = 0; tp_dirty |= 1u << t; tp_say("NEW TAKE");
+    } else if (!fx_only && tape_kv[0] < 0) {    /* KNOB1 back: the take before (up to eight back) */
+        if (tp_hn[t]) { tape.seed[t] = tp_hist[t][--tp_hn[t]]; tp_gen(t); tape.slot[t] = 0; tp_dirty |= 1u << t; tp_say("TAKE BEFORE"); }
+        else tp_say("NO EARLIER TAKE");
     }
     if (!fx_only && tape_kv[1]) {               /* KNOB2: what the track plays - generated, or its loop A-D (an empty one: a blank loop) */
         int32_t s = (int32_t)tape.slot[t] + (tape_kv[1] > 0 ? 1 : -1);
@@ -528,6 +751,42 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
         if ((uint32_t)v != tape.bpm) { tape.bpm = (uint8_t)v; tp_dirty |= 0x100u; tp_say_n("TEMPO ", v); }
         tape_pre = 0;
     }
+    if (tp_savem) {                             /* SAVE's menu: SELECT (or ALGORITHM) the loop, PLAY, GLO or SAVE to save, HOME back */
+        int32_t m = a + e;
+        uint32_t ts = tape_sel % 4u;
+        if (b & (1u << BTN_OCT_UP)) m++;
+        if (b & (1u << BTN_OCT_DOWN)) m--;
+        if (m) { tp_save_sel = (tp_save_sel + 4u + (m > 0 ? 1u : 3u)) % 4u; full_redraw = 1; }
+        if (b & (1u << BTN_HOME)) { tp_savem = 0; full_redraw = 1; }
+        else if (b & ((1u << BTN_PLAY) | (1u << BTN_GLO) | (1u << BTN_SAVE))) {
+            uint32_t k = tp_save_sel % 4u, i, n = *tp_n(ts), cut = n > TP_USER;
+            static tnote_t cp[TP_GEN];
+            char w[24], *q;
+            for (i = 0; i < n && i < TP_GEN; i++) cp[i] = tp_nt(ts)[i];   /* (a copy first: the loop may be the one playing) */
+            if (cut) {                          /* (a loop holds fewer notes than a take: keep the first ones in time) */
+                uint32_t j;
+                for (i = 1; i < n; i++) { tnote_t v = cp[i]; j = i; while (j > 0 && cp[j - 1u].s > v.s) { cp[j] = cp[j - 1u]; j--; } cp[j] = v; }
+                n = TP_USER;
+            }
+            for (i = 0; i < n; i++) tape.usr[ts][k][i] = cp[i];
+            tape.nu[ts][k] = (uint8_t)n;
+            tape.slot[ts] = (uint8_t)(k + 1u); tp_dirty |= 1u << ts;
+            q = put_s(w, "SAVED TO LOOP "); *q++ = (char)('A' + k); *q = 0;
+            tp_say(cut ? "LOOP FULL: TAKE CUT" : w);
+            tp_savem = 0; full_redraw = 1;
+        }
+        tape_kv[0] = tape_kv[1] = tape_kv[2] = tape_kv[3] = 0;
+        return;
+    }
+    if ((b & (1u << BTN_SAVE)) && !tp_menu && (tape_view || tp_pos >= 3u)) {   /* SAVE: the track as it plays now, into one of its loops */
+        uint32_t ts = tape_sel % 4u, k;
+        if (tp_rec) tp_rec_stop();
+        tp_save_sel = 0;
+        for (k = 0; k < 4u; k++) if (!tape.nu[ts][k]) { tp_save_sel = k; break; }   /* (the first empty one, to start) */
+        tp_savem = 1; full_redraw = 1;
+        tape_kv[0] = tape_kv[1] = tape_kv[2] = tape_kv[3] = 0;
+        return;
+    }
     if (tp_menu) {                              /* HOME's menu: SELECT (or ALGORITHM) to move, PLAY or GLO to go, HOME back */
         int32_t m = a + e;
         if (b & (1u << BTN_OCT_UP)) m++;
@@ -565,7 +824,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
         if (tp_rec) tp_rec_keys(pressed);       /* recording: the keys play the track, and (from the top) go into its loop */
         else for (q = 0; q < 27u; q++) {      /* the keys: the melody's instrument, to play over the tape */
             if (((tp_held & ~keys_down()) >> q) & 1u) { eng_live(4, tp_note_of[q], 0); tp_held &= ~(1u << q); }
-            if ((pressed >> q) & 1u) { int32_t p = KEY_LO + (int32_t)q + 12 * sg.oct; tp_note_of[q] = (uint8_t)p; tp_held |= 1u << q; eng_live(4, p, 96); }
+            if ((pressed >> q) & 1u) { int32_t p = KEY_LO + (int32_t)q + 12 * sg.oct; if (tp_lock) p = tp_snap(p); tp_note_of[q] = (uint8_t)p; tp_held |= 1u << q; eng_live(4, p, 96); }
         }
         if ((b & (1u << BTN_GLO)) && tp_pos >= 3u) {   /* GLO: into the track (a recording goes on, in there) */
             for (q = 0; q < 27u; q++) if ((tp_held >> q) & 1u) eng_live(4, tp_note_of[q], 0);
@@ -622,7 +881,7 @@ static void tape_input(uint32_t b, int32_t e, uint32_t edges)
         for (i = (int32_t)(*tp_n(t)) - 1; i >= 0; i--) if (tp_nt(t)[i].s == tp_cursor) tp_del(t, (uint32_t)i);
         tp_cursor = (tp_cursor + tp_len) % TP_STEPS; tp_dirty |= 1u << t; full_redraw = 1;
     }
-    if (b & (1u << BTN_SEL)) { tp_lock ^= 1u; tp_say(tp_lock ? "IN KEY: LOCKED" : "IN KEY: OFF"); }   /* SEL: the in-key lock */
+    if (b & (1u << BTN_SEL)) { tp_lockt[t] ^= 1u; tp_say(tp_lockt[t] ? "IN KEY: LOCKED" : "IN KEY: OFF"); }   /* SEL: this track's in-key lock */
     for (q = 0; q < 27u; q++) {
         if (((tp_held & ~keys_down()) >> q) & 1u) { eng_live((int)t, tp_note_of[q], 0); tp_held &= ~(1u << q); }
         if ((pressed >> q) & 1u) {
@@ -878,6 +1137,21 @@ static void tape_track_draw(uint32_t y0, int32_t ox)
 static void tape_draw(uint32_t y0, int32_t ox)
 {
     if (tape_view) tape_track_draw(y0, ox); else tape_main_draw(y0, ox);
+    if (tp_savem && y0 + 20u > 62u && y0 < 178u) {   /* SAVE's menu: the four loops, the used ones marked */
+        int32_t oy = -(int32_t)y0, k;
+        uint32_t ts = tape_sel % 4u;
+        cv_rect(30, 64 + oy, 180, 112, TP_INK);
+        cv_rect(32, 66 + oy, 176, 108, TP_PAPER);
+        cv_text(40, 70 + oy, &FONT_S, "SAVE TO", TP_SUB);
+        for (k = 0; k < 4; k++) {
+            char w[20], *q = put_s(w, "LOOP ");
+            uint16_t c = (uint32_t)k == tp_save_sel ? TP_TEAL : TP_SUB;
+            *q++ = (char)('A' + k); *q = 0;
+            if (tape.nu[ts][k]) put_s(q, " (USED)");
+            if ((uint32_t)k == tp_save_sel) cv_text(40, 90 + k * 20 + oy, &FONT_S, ">", c);
+            cv_text(54, 90 + k * 20 + oy, &FONT_S, w, c);
+        }
+    }
     if (tp_menu && y0 + 20u > 80u && y0 < 160u) {   /* HOME's menu */
         static const char *const M[3] = {"BACK TO THE TAPE", "TAKE IT TO THE ROAD", "TITLE"};
         int32_t oy = -(int32_t)y0, k;

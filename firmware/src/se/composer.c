@@ -131,12 +131,29 @@ static void cm_bend(uint32_t trk, int32_t t, int32_t val)
     cm_put((uint32_t)t, 3, trk, (uint32_t)(v & 127), (uint32_t)(v >> 7));
 }
 static const uint8_t CM_VEL[4] = {118, 98, 55, 38};   /* X x o g */
+/* The drummer's own touch, over each station's patterns: a groove of its own for every song (cm_dvar: bit 0 a soft
+ * kick pushing into the next bar, bit 1 ghost notes on the snare, bit 2 the last hat opened), and a one-beat fill on
+ * the last bar of every section that leads into another (cm_dfill, set by each station; cm_dfs the fill's shape) */
+static uint32_t cm_dvar, cm_dfill, cm_dfs;
 static void cm_pattern(uint32_t trk, int32_t b, const char *pat, uint32_t vel_pct, int32_t dur, int32_t note)
 {
-    uint32_t i;
-    for (i = 0; pat[i]; i++) {
-        int v = pat[i] == 'X' ? 0 : pat[i] == 'x' ? 1 : pat[i] == 'o' ? 2 : pat[i] == 'g' ? 3 : -1;
-        if (v >= 0) cm_note(trk, b + (int32_t)i * 120, dur, note, (int32_t)(CM_VEL[v] * vel_pct / 100u));
+    static const char *const FILLS[4] = {"oxxX", "x.xX", "..xX", "xxxX"};
+    char pb[33];
+    uint32_t i, n = 0, hat = trk == 0 && (note == 42 || note == 44), snare = trk == 0 && note >= 38 && note <= 40;
+    while (pat[n] && n < 32u) { pb[n] = pat[n]; n++; }
+    pb[n] = 0;
+    if (n == 16u && trk == 0) {
+        int back = pb[4] != '.' || pb[12] != '.';
+        if (note == 36 && (cm_dvar & 1u) && !cm_dfill && pb[13] == '.' && pb[14] == '.' && pb[15] == '.') pb[14] = 'o';
+        if (snare && (cm_dvar & 2u) && back && note != 39) { if (pb[7] == '.') pb[7] = 'g'; if (pb[15] == '.' && !cm_dfill) pb[15] = 'g'; }
+        if (snare && cm_dfill) for (i = 0; i < 4u; i++) pb[12u + i] = FILLS[cm_dfs & 3u][i];
+        if (hat && cm_dfill) for (i = 12; i < 16u; i++) pb[i] = '.';   /* (the hats give way to the fill) */
+    }
+    for (i = 0; pb[i]; i++) {
+        int v = pb[i] == 'X' ? 0 : pb[i] == 'x' ? 1 : pb[i] == 'o' ? 2 : pb[i] == 'g' ? 3 : -1;
+        int32_t nt = note;
+        if (hat && note == 42 && (cm_dvar & 4u) && n == 16u && i == 14u && !cm_dfill) nt = 46;
+        if (v >= 0) cm_note(trk, b + (int32_t)i * 120, dur, nt, (int32_t)(CM_VEL[v] * vel_pct / 100u));
     }
 }
 static uint32_t cm_lift;                       /* set while writing the first bar of a chorus or drop */
@@ -465,6 +482,7 @@ static void song_synthwave(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_SYNTH[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             cm_lift = i == 0 && (pl->sec == S_CHORUS || pl->sec == S_DROP);
             int32_t b = (int32_t)b0 * B4, vc[6], tones[5], root, k;
             uint32_t P = pl->parts, nv;
@@ -481,6 +499,7 @@ static void song_synthwave(void)
                 for (k = 0; k < 16; k++) cm_note(4, b + k * 120, 96, tones[k % (int32_t)(nv + 1u)] + 12, k % 4 == 0 ? 70 : 52);
             }
             if (P & P_LITE) { cm_note(0, b, 120, 36, 100); cm_note(0, b + 2 * CM_PPQ, 120, 36, 100); }
+            if (P & P_FILL) cm_dfill = 0;       /* (its own tom fill) */
             if (P & P_DRUMS) {
                 cm_pattern(0, b, "X...x...X...x...", 100, 72, 36);
                 cm_pattern(0, b, "....X.......X...", 100, 72, 38);
@@ -520,6 +539,7 @@ static void song_frenchhouse(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_HOUSE[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             cm_lift = i == 0 && (pl->sec == S_CHORUS || pl->sec == S_DROP);
             int32_t b = (int32_t)b0 * B4, vc[6], r, k, q;
             uint32_t P = pl->parts, nv;
@@ -535,6 +555,7 @@ static void song_frenchhouse(void)
             if (P & P_COMP)
                 for (q = 0; q < 6 && stab[q] != 255; q++)
                     for (k = 0; k < (int32_t)nv; k++) cm_note(2, b + BT(stab[q]), 144, vc[k], stab[q] % 4 == 0 ? 104 : 86);
+            if (pl->sec == S_BUILD) cm_dfill = 0;   /* (its own snare roll) */
             if (P & (P_KICK | P_DRUMS)) cm_pattern(0, b, "X...X...X...X...", 100, 72, 36);
             if (P & P_DRUMS) { cm_pattern(0, b, "....x.......x...", 100, 72, 39); cm_pattern(0, b, "..x...x...x...x.", 85, 72, 46); }
             if (P & P_HATS) cm_pattern(0, b, "xoxoxoxoxoxoxoxo", 70, 38, 42);
@@ -577,6 +598,7 @@ static void song_trap(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_TRAP[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             cm_lift = i == 0 && (pl->sec == S_CHORUS || pl->sec == S_DROP);
             int32_t b = (int32_t)b0 * B4, vc[6], t[5], r, nr, k;
             uint32_t P = pl->parts, nv, ci = (i / 2u) % 4u;
@@ -625,6 +647,7 @@ static void song_americana(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_AMER[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             cm_lift = i == 0 && (pl->sec == S_CHORUS || pl->sec == S_DROP);
             int32_t b = (int32_t)b0 * B4, sh[7], v[6], t[6], k, lo, bass, alt;
             uint32_t P = pl->parts, nv, nt;
@@ -665,6 +688,7 @@ static void song_surf(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_SURF[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             cm_lift = i == 0 && (pl->sec == S_CHORUS || pl->sec == S_DROP);
             static const int32_t STRUM[3] = {0, 720, 1200};
             int32_t b = (int32_t)b0 * B4, sh[7], v[6], k, j, lo, n;
@@ -760,6 +784,7 @@ static void song_italo(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_ITALO[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             int32_t b = (int32_t)b0 * B4, vc[6], tones[6], k, root;
             uint32_t P = pl->parts, nv;
             ch_t ch = prog[i % 4u];
@@ -775,6 +800,7 @@ static void song_italo(void)
                 isort(tones, nv); tones[nv] = tones[0] + 12;
                 for (k = 0; k < 16; k++) cm_note(3, b + k * 120, 90, tones[(k * 2 + (k / 4)) % (int32_t)(nv + 1u)] + 12, k % 4 == 0 ? 72 : 54);
             }
+            if (pl->sec == S_VERSE) cm_dfill = 0;   /* (its own tom pickup) */
             if (P & (P_KICK | P_DRUMS)) cm_pattern(0, b, "X...X...X...X...", 100, 72, 36);
             if (P & P_DRUMS) {
                 cm_pattern(0, b, "....X.......X...", 96, 72, 39);
@@ -837,6 +863,7 @@ static void song_dream(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_DREAM[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             int32_t b = (int32_t)b0 * B4, vc[6], k, root, nroot;
             uint32_t P = pl->parts, nv;
             ch_t ch = prog[i % 4u], nx = prog[(i + 1u) % 4u];
@@ -882,6 +909,7 @@ static void song_low(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_LOW[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             int32_t b = (int32_t)b0 * B4, vc[6], k, root;
             uint32_t P = pl->parts, nv;
             ch_t ch = prog[i % 8u];
@@ -922,6 +950,7 @@ static void song_freq(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_FREQ[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             int32_t b = (int32_t)b0 * B4, vc[6], k, root;
             uint32_t P = pl->parts, nv;
             ch_t ch = prog[i % 8u];
@@ -962,6 +991,7 @@ static void song_obs(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_OBS[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             int32_t b = (int32_t)b0 * B4, vc[6], t[6], k, root;
             uint32_t P = pl->parts, nv;
             ch_t ch = prog[b0 % 16u];
@@ -1001,6 +1031,7 @@ static void song_dub(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_DUB[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             int32_t b = (int32_t)b0 * B4, vc[6], k, root;
             uint32_t P = pl->parts, nv, out = (P & P_DIP) && (i % 4u == 3u);   /* (dub-out: every fourth bar, the drums fall away) */
             ch_t ch = prog[i % 8u];
@@ -1054,6 +1085,7 @@ static void song_motorik(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_MOTO[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             int32_t b = (int32_t)b0 * B4, vc[6], k, root, fifth;
             uint32_t P = pl->parts, nv;
             ch_t ch = prog[b0 % 16u];
@@ -1101,6 +1133,7 @@ static void song_minimal(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_MINI[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             int32_t b = (int32_t)b0 * B4, vc[6], t[6], k, root;
             uint32_t P = pl->parts, nv, on = 0;
             ch_t ch = prog[b0 % 32u];
@@ -1148,6 +1181,7 @@ static void song_desert(void)
     for (s = 0; s < sizeof SEQ; s++) {
         const plan_t *pl = &PL_DES[SEQ[s]];
         for (i = 0; i < pl->len; i++, b0++) {
+            cm_dfill = i + 1u == pl->len && s + 1u < sizeof SEQ; cm_dfs = cm_rnd(4);
             int32_t b = (int32_t)b0 * B4, k, r;
             uint32_t P = pl->parts;
             ch_t ch = prog[i % 8u];
@@ -1191,6 +1225,7 @@ static const song_def_t *cm_compose(uint32_t st, uint32_t seed, const song_meta_
     cm_x = seed * 2654435761u + 0x9E3779B9u;
     if (!cm_x) cm_x = 1;
     cm_nev = 0; cm_nbar = 0;
+    cm_dvar = cm_rnd(8); cm_dfill = 0;          /* (this song's groove) */
     for (t = 0; t < S->ntr; t++) {
         const trk_t *T = &S->tr[t];
         cm_tracks[t] = T->preset;

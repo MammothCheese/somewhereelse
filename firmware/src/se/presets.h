@@ -84,15 +84,15 @@ static const preset_t PRESETS[] = {
      .cut = 68, .res = 10, .fenv = 12, .fd = 56, .ktrk = 128, .level = 200},
     {.name = "glass", .kind = K_FM, .ratio = 56, .idx = 11, .idx_end = 2, .idx_d = 60, .a = 0, .d = 84, .s = 0,
      .r = 64, .level = 140},
-    {.name = "dream_lead", .kind = K_SUB, .wave = W_TRI, .nosc = 2, .detune = 1, .a = 40, .d = 80, .s = 220, .r = 72,
-     .cut = 100, .res = 20, .ktrk = 64, .vrate = 50, .vdepth = 6, .vdelay = 64, .mono = 1, .glide = 56, .level = 170},
+    {.name = "dream_lead", .kind = K_SUB, .wave = W_TRI, .nosc = 1, .detune = 0, .a = 40, .d = 80, .s = 220, .r = 72,   /* (one oscillator, a gentler vibrato: cleaner) */
+     .cut = 100, .res = 20, .ktrk = 64, .vrate = 50, .vdepth = 3, .vdelay = 64, .mono = 1, .glide = 56, .level = 170},
     /* ---- lofi / r&b keys */
     {.name = "rhodes", .kind = K_FM, .ratio = 16, .idx = 28, .idx_end = 7, .idx_d = 62, .ratio2 = 224, .idx2 = 22,
      .idx2_d = 30, .mix2 = 90, .a = 0, .d = 90, .s = 0, .r = 54, .trem_rate = 45, .trem_depth = 40, .level = 165},
     {.name = "upright", .kind = K_PLUCK, .bright = 30, .damp = 160, .stiff = 150, .pick = 64, .mute = 200,
      .cab = CAB_LP, .cabcut = 74, .level = 240},
     {.name = "vibes", .kind = K_FM, .ratio = 64, .idx = 14, .idx_end = 2, .idx_d = 56, .a = 0, .d = 92, .s = 0,
-     .r = 64, .trem_rate = 55, .trem_depth = 60, .level = 140},
+     .r = 64, .trem_rate = 55, .trem_depth = 35, .level = 140},   /* (tremolo was 60: wobbly up high) */
     {.name = "808", .kind = K_SUB, .wave = W_SINE, .nosc = 1, .penv = 5, .pd = 40, .a = 0, .d = 86, .s = 170, .r = 56,
      .cut = 127, .level = 150, .bendr = 12, .mono = 1, .drive = 16, .cab = CAB_NONE},
     {.name = "silk", .kind = K_SUB, .wave = W_TRI, .nosc = 2, .detune = 1, .a = 24, .d = 80, .s = 210, .r = 64,
@@ -243,7 +243,7 @@ static const style_t STYLES[] = {
     {.sname = "dub", .rsize = 200, .rdamp = 60, .rlvl = 110, .dly_q4 = 12, .dfb = 178, .dlp = 72, .dlvl = 110,
      .crate = 4, .cdepth = 40, .clvl = 60, .bits = 16, .hold = 1, .lp = 118, .drive = 40, .gain = 110, .spring = 1},
     {.sname = "ambient", .rsize = 246, .rdamp = 130, .rlvl = 150, .dly_q4 = 8, .dfb = 150, .dlp = 70, .dlvl = 100,
-     .crate = 3, .cdepth = 90, .clvl = 120, .wow = 30, .flutter = 2, .bits = 16, .hold = 1, .lp = 112,
+     .crate = 3, .cdepth = 90, .clvl = 120, .wow = 8, .flutter = 0, .bits = 16, .hold = 1, .lp = 112,   /* (wow was 30, flutter 2: the lead warbled) */
      .drive = 20, .gain = 170},
     {.sname = "frenchhouse", .rsize = 190, .rdamp = 100, .rlvl = 60, .dly_q4 = 12, .dfb = 70, .dlp = 90, .dlvl = 60,
      .crate = 6, .cdepth = 50, .clvl = 80, .pump = 170, .bits = 16, .hold = 1, .lp = 127, .drive = 60, .gain = 105},
@@ -256,8 +256,8 @@ static const style_t STYLES[] = {
     {.sname = "italo", .rsize = 214, .rdamp = 90, .rlvl = 90, .dly_q4 = 12, .dfb = 80, .dlp = 90, .dlvl = 70,
      .crate = 6, .cdepth = 60, .clvl = 110, .pump = 90, .bits = 16, .hold = 1, .lp = 127, .drive = 30, .gain = 170},
     {.sname = "bedroom", .rsize = 230, .rdamp = 140, .rlvl = 120, .dly_q4 = 12, .dfb = 90, .dlp = 72, .dlvl = 80,   /* (chillwave, steadier: less wobble) */
-     .crate = 3, .cdepth = 20, .clvl = 50, .pump = 40, .wow = 6, .flutter = 0, .bits = 16, .hold = 1, .lp = 116, .drive = 25, .gain = 180},
-    {.sname = "berlin", .rsize = 240, .rdamp = 120, .rlvl = 130, .dly_q4 = 12, .dfb = 150, .dlp = 80, .dlvl = 105,   /* (sequencers, a long echo) */
+     .crate = 3, .cdepth = 20, .clvl = 50, .pump = 40, .wow = 2, .flutter = 0, .bits = 16, .hold = 1, .lp = 116, .drive = 25, .gain = 180},
+    {.sname = "berlin", .rsize = 240, .rdamp = 120, .rlvl = 130, .dly_q4 = 12, .dfb = 115, .dlp = 80, .dlvl = 85,   /* (sequencers, a long echo - a little drier: was 150, 105) */
      .crate = 3, .cdepth = 70, .clvl = 100, .bits = 16, .hold = 1, .lp = 120, .drive = 20, .gain = 250},
     {.sname = "americana", .rsize = 225, .rdamp = 110, .rlvl = 100, .dly_q4 = 12, .dfb = 70, .dlp = 80, .dlvl = 60,
      .crate = 3, .cdepth = 40, .clvl = 50, .bits = 16, .hold = 1, .lp = 124, .drive = 15, .gain = 255},
