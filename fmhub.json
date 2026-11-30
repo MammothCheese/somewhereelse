@@ -7,5 +7,6 @@
   "image": "docs/card/card_2.png",
   "cheat": "https://mammothcheese.github.io/somewhereelse/guide.html",
   "color": "#EE7A5E",
-  "sounds": "none"
+  "sounds": "none",
+  "verify": "hub-db1459ff"
 }
