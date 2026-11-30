@@ -19,7 +19,7 @@
 #define SE_TOUR 0                               /* (PC film of the roads: no encounters, landmarks more often) */
 #endif
 #ifndef SE_TEST
-#define SE_TEST 1                               /* the testing version: SELECT turns the stations, ALGORITHM the roads, and the
+#define SE_TEST 1                               /* the testing version: SELECT turns the roads (free drive), ALGORITHM the stations, and the
                                                  * encounters, events and landmarks come at random on any road, without end.
                                                  * 0: the journey as written (legs, places, endings). */
 #endif
@@ -1801,7 +1801,7 @@ static const uint8_t TIP_USES[5] = {3, 2, 3, 1, 2};   /* goes at the control bef
 #define NTIP 5u                                 /* (the knobs: found by playing, no tip) */
 static const char *const TIP[NTIP][3] = {
     {"PRESETS: YOUR SPEED", "THE SONG'S BPM FOLLOWS IT", ""},
-    {"SELECT: THE STATION", "MORE ARE FOUND ON THE ROAD", ""},
+    {"ALGORITHM: THE STATION", "MORE ARE FOUND ON THE ROAD", ""},
     {"FX: THE MELODY OUT", "THEN PLAY IT ON THE KEYS", ""},
     {"REC: LOOP FOUR BARS OF KEYS", "RADIO FLASHES TO COUNT IN", "REC AGAIN TURNS IT OFF"},
     {"SEQ ENV LFO ARP GLO", "EACH MUTES A PART", ""}};
@@ -1826,7 +1826,7 @@ static void pop_draw(uint32_t y0, int32_t x0)   /* the pop-up's panel, into this
         char t[32], *q = put_s(t, ST_NAME[found_st % NSTATIONS]); q = put_s(q, "  "); put_s(q, ST_FREQ[found_st % NSTATIONS]);
         cv_text(px + 10 + ox, py + 8 + oy, &FONT_S, "NEW FREQUENCY FOUND", RGB(250, 214, 150));
         cv_text(px + 10 + ox, py + 24 + oy, &FONT_S, t, RGB(238, 228, 210));
-        cv_text(px + 10 + ox, py + 44 + oy, &FONT_S, "SELECT TO TUNE IN", RGB(150, 140, 136));
+        cv_text(px + 10 + ox, py + 44 + oy, &FONT_S, "ALGORITHM TO TUNE IN", RGB(150, 140, 136));
     } else if (pop_on == POP_TIP) {
         cv_text(px + 10 + ox, py + 8 + oy, &FONT_S, TIP[tut_i % NTIP][0], RGB(238, 228, 210));
         int32_t fy = TIP[tut_i % NTIP][2][0] ? 60 : 44;   /* (a three-line tip: the panel taller, the footer lower) */
@@ -4784,15 +4784,23 @@ static void app_main(void)
                 }
             } else { dev_t0 = 0; dev_done = 0; }
         }
+        {   /* the drive's two knobs, as everywhere: SELECT is where (free drive: the road), ALGORITHM is what plays (the station;
+             * FOUR TRACK's tape). From here on, on the road, e is ALGORITHM's turn - the radio, its tip, its "tune in" all read
+             * it. (Not under the menu or the options, nor a story's page: there SELECT moves, as it does everywhere.) */
+            int drv = gmode == G_DRIVE && (!pop_on || pop_on == POP_TIP || pop_on == POP_FOUND) && !band_on && !keep_view;
+            int32_t es = e, ea = drv ? fm1_enc_take(ENC_ALGORITHM) : 0;
+            if (drv) {
+                e = ea;
 #if SE_TEST
-        {   /* ALGORITHM, in free drive: the next road, or the one before */
-            int32_t ea = gmode == G_DRIVE && !pop_on ? fm1_enc_take(ENC_ALGORITHM) : 0;   /* (elsewhere ALGORITHM is left to the shelf, the fork, the options) */
-            if (ea && gmode == G_DRIVE && play_mode == MODE_FREE && !wash_ph && !fade_ph && !cu_on) {
-                wash_env = (env_cur + NENV + (uint32_t)(ea > 0 ? 1 : NENV - 1)) % NENV;
-                wash_ph = 1; wash_t0 = now;
+                if (es && play_mode == MODE_FREE && !wash_ph && !fade_ph && !cu_on) {   /* SELECT, in free drive: the next road, or the one before */
+                    wash_env = (env_cur + NENV + (uint32_t)(es > 0 ? 1 : NENV - 1)) % NENV;
+                    wash_ph = 1; wash_t0 = now;
+                }
+#else
+                (void)es;
+#endif
             }
         }
-#endif
         {   /* the four knobs: throttle, filter, echo, drive */
             int32_t kv[4], q, kp = fm1_enc_take(ENC_PRESETS);
             kv[0] = fm1_enc_take(ENC_KNOB1) + kp;   /* (PRESETS too: the speed) */ kv[1] = fm1_enc_take(ENC_KNOB2); kv[2] = fm1_enc_take(ENC_KNOB3); kv[3] = fm1_enc_take(ENC_KNOB4);
@@ -5037,7 +5045,7 @@ static void app_main(void)
             if (!band_on) {
                 if (b & (1u << BTN_OCT_UP)) e++;
                 if (b & (1u << BTN_OCT_DOWN)) e--;
-                if (e && tape_drive) { tp_switch(e); dash_dirty = 1; full_redraw = 1; e = 0; }   /* (FOUR TRACK's tape: SELECT, the next tape) */
+                if (e && tape_drive) { tp_switch(e); dash_dirty = 1; full_redraw = 1; e = 0; }   /* (FOUR TRACK's tape: ALGORITHM, the next tape) */
                 if (e && !tape_drive) {         /* the next station found (a story run's dial grows as you go) */
                     int32_t st = (int32_t)station, n = e < 0 ? -e : e, d = e < 0 ? -1 : 1, guard;
                     while (n--) for (guard = 0; guard < (int32_t)NSTATIONS; guard++) {
